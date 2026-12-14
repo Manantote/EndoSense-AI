@@ -70,51 +70,16 @@ The platform follows a modular, layered architecture separating the React fronte
 
 ```mermaid
 flowchart TB
-    subgraph Client["Frontend (React + TypeScript + Vite)"]
-        UI_P["Patient Portal\n(Dashboard, Questionnaire, Calendar)"]
-        UI_D["Doctor Portal\n(Consultations, Clinical Feedback)"]
-        UI_R["Research Portal\n(Model Metrics, SHAP Views)"]
-    end
-
-    subgraph API["Backend (Python + FastAPI)"]
-        AUTH["Auth & RBAC\n(Argon2id + JWT)"]
-        STATS["Statistical Monitoring Engine\n(Personal Baselines & Trends)"]
-        WEAR["Wearable Data Importer"]
-        PDF["ReportLab PDF Generator"]
-        FEEDBACK["Clinical Feedback & Retraining Gate"]
-    end
-
-    subgraph Data["Storage & Tracking"]
-        DB[("PostgreSQL Database\n(Users, Symptoms, Cycles, Feedback)")]
-        MLF["MLflow Registry & Artifacts"]
-    end
-
-    subgraph ML["ML & Explainability Engine"]
-        PIPE["Preprocessing & Feature Engineering"]
-        MODEL["Experimental Classifier\n(Scikit-learn / XGBoost)"]
-        SHAP["Explainable AI (SHAP)"]
-    end
-
-    UI_P -->|HTTPS / Axios| AUTH
-    UI_D -->|HTTPS / Axios| AUTH
-    UI_R -->|HTTPS / Axios| AUTH
-
-    AUTH --> STATS
-    AUTH --> WEAR
-    AUTH --> PDF
-    AUTH --> FEEDBACK
-
-    STATS <--> DB
-    WEAR --> DB
-    PDF --> DB
-    FEEDBACK <--> DB
-
-    DB -->|Consented / De-identified Data| PIPE
-    PIPE --> MODEL
-    MODEL --> SHAP
-    MODEL <--> MLF
-    FEEDBACK -->|Eligible Verified Records| PIPE
+    Portals["React portals"] -->|HTTPS| API["FastAPI with RBAC"]
+    API --> DB[("PostgreSQL")]
+    DB --> Stats["Personal statistics"]
+    Stats --> Patient["Dashboard and PDF"]
+    DB --> Gate["Research eligibility"]
+    Gate -->|De-identified data| Classifier["Research classifier"]
+    Classifier --> Research["Metrics and SHAP"]
 ```
+
+The [architecture guide](docs/architecture.md) describes the portal responsibilities, backend services, and research data boundary.
 
 ---
 
@@ -122,25 +87,36 @@ flowchart TB
 
 Patient-facing **statistical monitoring** is intentionally separated from **experimental disease classification** to ensure clarity, safety, and responsible communication.
 
+### Patient monitoring and optional clinical review
+
+Patients complete a 30–60 second symptom check-in and can import wearable data.
+
 ```mermaid
-flowchart LR
-    A["1. Patient Registration\n& Health Profile"] --> B["2. Manual Symptoms (30–60s)\n& Optional Wearable Data"]
-    B --> C["3. Secure Data Management\n(PostgreSQL + Consent Controls)"]
-
-    C --> D1["4a. Personalized Statistical\nMonitoring Engine\n(Patient-Facing Trends)"]
-    C --> D2["4b. Experimental Research\nML Engine\n(Non-Diagnostic Classification)"]
-
-    D2 --> E["5. Explainable AI\n(SHAP Explanations)"]
-
-    D1 --> F["6. Health Dashboard\n(Clear Separation of Stats vs. ML)"]
-    E --> F
-
-    F --> G["7. Downloadable\nHealth Report (PDF)"]
-    G --> H["8. Optional Doctor\nConsultation"]
-    H --> I["9. Eligible Clinical\nFeedback"]
-    I --> J["10. Controlled Periodic\nModel Retraining"]
-    J -.->|Versioned Update| D2
+flowchart TB
+    Profile["Register and set up profile"] --> Logs["Log symptoms and cycles"]
+    Logs --> Store[("PostgreSQL")]
+    Store --> Stats["Trends and personal baselines"]
+    Stats --> Dashboard["Health dashboard"]
+    Dashboard --> PDF["Downloadable health report"]
+    PDF -->|With sharing consent| Doctor["Optional clinician review"]
+    Doctor --> Feedback["Clinical feedback"]
 ```
+
+### Experimental research and controlled retraining
+
+```mermaid
+flowchart TB
+    Records["Candidate patient records"] --> Consent["Check research consent"]
+    Consent -->|Opted in| Verify["Verify clinical labels"]
+    Verify -->|Verified| Prepare["De-identify and prepare data"]
+    Prepare --> Train["Periodically retrain candidate"]
+    Train --> Evaluate["Evaluate model and SHAP"]
+    Evaluate --> Review["Review candidate for approval"]
+    Review -->|Approved| Registry["Version model in MLflow"]
+    Registry --> Research["Approved model for research"]
+```
+
+Research consent is separate from permission to share a report with a clinician. Clinician feedback can supply clinical labels for eligible records. Records without research opt-in or verified labels are excluded from retraining. If approval is withheld, any current approved model remains active. Evaluation metrics and SHAP explanations are available through the research portal.
 
 ---
 
