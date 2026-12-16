@@ -1,26 +1,21 @@
-# Daily Symptom Questionnaire Design
+# Questionnaire architecture
 
-> **Status:** Draft Placeholder — Final question wording, scoring scales, and clinical mappings are `TBD`.
+**Status:** Proposed; question wording, clinical mapping and requiredness need team and clinician review. Maintain separate questionnaire types and version each stable schema.
 
-## Purpose
+## 1. Basic onboarding questionnaire
 
-This document defines the **30–60 second daily symptom questionnaire** designed to minimize user burden while capturing clinically meaningful longitudinal patterns for statistical monitoring and research.
+Collect only information needed to personalize tracking: basic patient information, menstrual and relevant medical history, plus optional questions. The account is already authenticated and email verified. Save each completed step and current step against that user's profile/server record so returning users resume; do not store health answers in `localStorage` or `sessionStorage`. Empty/declined answers remain null or omitted with explicit unanswered state. Preserve definitions and timestamps for reuse. Do not require all optional profile or medical fields to proceed.
 
-## Design Goals
+## 2. Daily symptom check-in (30–60 seconds)
 
-- **Completion Time:** 30–60 seconds per day.
-- **Low Friction:** Quick-tap scales, conditional follow-ups, and sensible defaults.
-- **Non-Diagnostic Framing:** Questions capture self-reported symptoms without implying a diagnosis.
+Use quick controls for a small clinician-reviewed set of daily symptom and impact measures, such as pain intensity, bleeding status, fatigue, and optional associated symptoms. Keep daily answers separate from historical assessment. One record per patient and local date; editing that day updates the same record. A skipped answer stays null. Do not assume a 28-day cycle, moderate flow, absence of symptoms or any other default health value. Optional wearable data is separately sourced and labeled.
 
-## Planned Question Domains
+## 3. Detailed historical symptom assessment
 
-1. **Pelvic & Abdominal Pain:** Pain presence, intensity scale (`TBD`, e.g., 0–10 NRS), and timing.
-2. **Menstrual Bleeding & Flow:** Bleeding status, flow heaviness, spotting. Exact options: `TBD`.
-3. **Systemic & Associated Symptoms:** Fatigue, bloating/GI symptoms, urinary discomfort, dyspareunia (optional). Exact list: `TBD`.
-4. **Impact on Daily Activities:** Work/school/sleep disruption. Exact scale: `TBD`.
-5. **Medication / Relief Context (Optional):** Pain relief taken, hormonal therapy adherence. Exact fields: `TBD`.
+Offer a longer, explicitly optional assessment of symptom history, timing, impact, prior clinical evaluation and other approved domains. It supports a descriptive patient summary; until validation, it does not generate patient-facing ML diagnosis or clinically reliable risk. State coverage/time period and uncertainty clearly. It must be possible to assess symptoms immediately without 30 days of tracking.
 
-## Validation & Clinical Alignment
+## Reuse, versions and compatibility
 
-- Alignment with literature (e.g., KI EndoLIST / EPHect-style symptom domains): `TBD`
-- Pilot usability testing for 30–60s completion target: `TBD`
+Persist `kind`, `questionnaire_version`, `schema_version`, stable question IDs, answer type/unit, relevant time period, `user_id`, created/submitted times and skipped/unanswered state. Reuse an existing answer only when question definition, units, population meaning and reference period all match; otherwise ask again or mark unavailable. A changed meaning requires a new question/schema version. Optional items can be skipped. Validate payloads against the selected version.
+
+Research feature extraction has a separate explicit mapping to verified training dataset fields. A question that sounds similar is not automatically compatible: align definitions, coding, units, time windows, missingness, population and label provenance. Keep datasets independent unless a documented scientific compatibility review supports combination. Clinicians review patient-facing wording and clinical mappings. Urgent medical guidance is separately reviewed and never gated on questionnaire completion or ML.

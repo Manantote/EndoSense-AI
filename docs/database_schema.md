@@ -1,24 +1,31 @@
-# Database Schema
+# Database schema proposal
 
-> **Status:** Draft Placeholder — Exact table columns, types, indexes, and constraints are `TBD`.
+**Status:** Target design for team review. The existing migration is not modified or applied by this documentation task. The only inspected migration is on `origin/feature/endosense-database`, not `main`: `supabase/migrations/20261215000100_endosense.sql`.
 
-## Purpose
+All patient-owned tables should use `user_id uuid not null references auth.users(id) on delete cascade`, indexed as needed and protected by RLS policies restricting reads and writes to the authenticated owner. Server-only derived writes additionally require FastAPI authorization. Clients must not choose another user's owner ID. Use `timestamptz` for instants and `date` for a patient's local log date. Optional health responses are nullable; unknown is never converted to a normal/default answer.
 
-This document will define the relational PostgreSQL schema managed via SQLAlchemy models and Alembic migrations (`backend/app/models/` and `backend/migrations/`).
+## Proposed entities
 
-## Planned Core Entities
+| Table | Proposed fields and constraints | Relationships and access |
+| --- | --- | --- |
+| `profiles` | `user_id uuid PK`; `created_at timestamptz`; `updated_at timestamptz`; `display_name text null`; `date_of_birth date null` or age band (team decision); `onboarding_status text`; `onboarding_step text null`; `onboarding_completed_at timestamptz null`; `goal_preferences text[] not null default '{}'`; `timezone text null`. Constrain status/step/goals to approved enumerations. | One per `auth.users`; owner-only RLS. Store minimum necessary demographics. |
+| `questionnaires` | Existing `id uuid PK`, `user_id`, `created_at`, `version text`, `answers jsonb` (object). Proposed additions: `kind text` (`onboarding_basic`, `daily_checkin`, `historical_assessment`), `schema_version text`, `period_start date null`, `period_end date null`, `submitted_at timestamptz`; non-empty version and valid kind; stable question IDs and typed answer validation at API boundary. | Owner read; server or owner insert based on approved write path. Preserve history; avoid overwriting an old version. |
+| `daily_logs` | Existing `id`, `user_id`, `created_at`, `log_date date`; make every response nullable, including `pelvic_pain smallint null`, `bleeding text null`, `fatigue smallint null`, `period_started boolean null`; add optional symptom/impact fields only after questionnaire review, `notes text null` only if justified. `unique(user_id, log_date)`. Pain/fatigue 0–10; bleeding controlled enum. | One entry per user/local date; owner-only read/write. Missing fields remain null. |
+| `wearable_daily` | Existing `id`, `user_id`, `created_at`, `log_date date`, `provider text`, `steps integer null`, `sleep_minutes integer null`, `resting_hr_bpm integer null`; add `source_record_id text null`, `imported_at timestamptz`; at least one measurement; nonnegative/range checks; unique `(user_id, log_date, provider)`. | Owner read. Backend trusted import only; preserve provenance. Never synthesize missing measurements. |
+| `screening_results` | Existing `id`, `user_id`, `created_at`, `model_version text`, `window_start/end date`, `score numeric`, `explanation jsonb`; proposal changes include `assessment_type text`, `status text`, `result_summary jsonb`, `is_research_demo boolean`, `dataset_version text null`, `feature_schema_version text`, nullable `score` (prefer absent score for patient-facing unvalidated outputs), and explicit display guard. | Server-only writes; owner read only for explicitly approved research demonstration. No clinical prediction implied. |
+| `menstrual_cycles` | `id uuid PK`, `user_id uuid`, `created_at/updated_at timestamptz`, `start_date date`, `end_date date null`, `flow text null`, `source text`, `notes text null`. `end_date >= start_date`; controlled flow/source values. | Owner read/write; dates reflect reports, not estimates. No assumed 28-day cycle or flow. |
+| `consent_records` | `id uuid PK`, `user_id uuid`, `purpose text`, `choice boolean`, `policy_version text`, `captured_at timestamptz`, `withdrawn_at timestamptz null`, `capture_source text`; purpose enum separates `terms_privacy`, `research`, `doctor_report_sharing`; retain append-only history and validate transitions. | Owner may view/update via append-only operation; service audit. Application use cannot require research consent. |
+| `clinical_assessments` | `id uuid PK`, `user_id uuid`, `clinician_id uuid`, `created_at timestamptz`, `assessment_date date null`, `label text null`, `verification_status text`, `feedback jsonb null`, `shared_report_id uuid null`, `verified_at timestamptz null`. | Clinician access only to patient-authorized shared scope, verified identity and documented policy. No broad doctor read policy. Research eligibility is independently checked. |
+| `model_versions` | `id uuid PK`, `name text`, `version text`, `dataset_id text`, `feature_schema_version text`, `artifact_uri text`, `metrics jsonb`, `status text`, `created_at timestamptz`, `approved_at timestamptz null`, `approved_by uuid null`; unique `(name, version)`. Artifact URI must not expose credentials. | Research/admin service only; approval actor/audit required. Offline candidate and approved versions distinguished. |
+| `health_reports` | `id uuid PK`, `user_id uuid`, `created_at timestamptz`, `period_start/end date`, `storage_key text`, `content_version text`, `shared_at timestamptz null`, `revoked_at timestamptz null`; valid date range. | Patient-owned private storage; patient-authorized, time/scoped clinician access only. Avoid public URLs. |
+| `audit_logs` | `id uuid PK`, `occurred_at timestamptz`, `actor_id uuid null`, `subject_user_id uuid null`, `action text`, `resource_type text`, `resource_id uuid null`, `purpose text null`, `request_id text null`, `metadata jsonb` allowlisted and non-sensitive. | Insert-only trusted service; restricted audit-reader role; do not log symptom payloads, tokens or secrets. Define retention. |
 
-- **Users & Authentication:** Account credentials (Argon2id password hashes), roles (`patient`, `doctor`, `researcher`), and consent flags. Exact columns: `TBD`.
-- **Patient Health Profiles:** Baseline demographic and reproductive health context (non-identifying where applicable). Exact columns: `TBD`.
-- **Menstrual Cycle Logs:** Cycle start/end dates, flow intensity, and phase metadata. Exact columns: `TBD`.
-- **Daily Symptom Logs:** 30–60 second questionnaire responses (pain scores, fatigue, GI/urinary symptoms, mood). Exact columns: `TBD`.
-- **Wearable Metrics:** Optional imported physiological metrics (e.g., heart rate, sleep duration, activity). Exact schema and source mapping: `TBD`.
-- **Statistical Summaries:** Cached or computed personal baseline and trend metrics. Exact storage strategy: `TBD`.
-- **Experimental ML Assessments & SHAP Outputs:** Model version reference, experimental risk score, and feature attributions. Exact columns: `TBD`.
-- **Doctor Consultations & Clinical Feedback:** Shared report references, clinician verification status, and retraining eligibility flags. Exact columns: `TBD`.
-- **Audit Logs:** Access and modification trail for sensitive health records. Exact columns: `TBD`.
+## Existing migration comparison
 
-## Migration & Backup Strategy
+The feature branch migration defines `profiles`, `questionnaires`, `daily_logs`, `wearable_daily`, and `screening_results`. It has owner-scoped RLS for most reads, service-role writes for wearable and screening results, a unique daily-log key, and some range checks. It does not yet define saved onboarding progress/goals, questionnaire kind/schema/period, menstrual cycles, consent, clinical assessments, model registry, reports or audit logs. It requires `pelvic_pain` and lacks all-zero values for some unknown states; the proposed design makes unanswered health values nullable. It grants direct user deletion and includes cascade deletion, whose retention consequences need policy review. The original `feature/endosense-database` README describes a Supabase hosted database, Supabase Auth and fictional development accounts. The current root README instead describes local PostgreSQL and Argon2id; resolve this contradiction in favor of one identity system before implementation.
 
-- Alembic migration conventions: `TBD`
-- Local development seeding & backup policy: `TBD`
+Create additive, reviewed migrations after approval. Never overwrite or rerun the existing migration against an already initialized project. Verify actual remote schema and deployment history before preparing migration SQL.
+
+## Data quality and lifecycle
+
+Validate JSON answers against the exact questionnaire schema version in FastAPI; retain stable IDs, units, time period and source. Avoid storing duplicated answers unless the reuse mapping is exact. Goal preferences belong to the authenticated profile and can change later. Account deletion, report expiration, consent withdrawal, backups, legal holds and derived-result deletion/recomputation need explicit lifecycle rules. Hosted Supabase means data resides in cloud infrastructure; select region and access controls with the team.
