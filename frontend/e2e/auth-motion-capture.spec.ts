@@ -23,12 +23,24 @@ async function chooseTheme(page: Page, theme: 'light' | 'dark') {
   await page.getByRole('combobox', { name: 'Theme preference' }).selectOption(theme)
 }
 
-async function enablePreview(page: Page, outcome: 'success' | 'failure' = 'success') {
-  await page.getByText('Development animation preview').click()
-  await page.getByLabel('Enable fictional preview only').check()
-  await page.getByLabel('Outcome').selectOption(outcome)
+async function mockAuth(page: Page, outcome: 'success' | 'failure' = 'success') {
+  await page.route('**/auth/v1/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/token')) {
+      await new Promise(resolve => setTimeout(resolve, 850))
+      if (outcome === 'failure') {
+        await route.fulfill({ status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' } })
+        return
+      }
+      await route.fulfill({ json: { access_token: 'mock-access-token', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'mock-refresh-token', user: { id: 'fictional-user-01', aud: 'authenticated', role: 'authenticated', email: 'fictional@example.test', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: { preferred_name: 'Mira' }, created_at: '2026-01-01T00:00:00Z' } } })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+}
+
+async function fillCredentials(page: Page) {
   await page.getByLabel('Email address').fill('fictional@example.test')
-  await page.getByRole('textbox', { name: /Password/ }).fill('example-password')
+  await page.locator('input[name="password"]').fill('fictional-password-123')
 }
 
 test('records the authentication motion review set', async ({ browser }) => {
@@ -53,35 +65,41 @@ test('records the authentication motion review set', async ({ browser }) => {
 
   await record(browser, 'D-button-loading-and-check-light', async page => {
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
-    await enablePreview(page)
+    await mockAuth(page)
+    await fillCredentials(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
   })
 
   await record(browser, 'E-card-flip-light', async page => {
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
-    await enablePreview(page)
+    await mockAuth(page)
+    await fillCredentials(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
     await page.waitForTimeout(250)
   })
 
-  await record(browser, 'F-welcome-to-next-preview-dark', async page => {
+  await record(browser, 'F-welcome-to-secure-setup-dark', async page => {
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
     await chooseTheme(page, 'dark')
-    await enablePreview(page)
+    await mockAuth(page)
+    await fillCredentials(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
-    await page.getByRole('button', { name: 'Preview next screen' }).click()
-    await expect(page.getByRole('dialog', { name: 'Fictional next screen' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+    await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
   })
 
   await record(browser, 'G-failed-auth-recovery-light', async page => {
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
-    await enablePreview(page, 'failure')
+    await mockAuth(page, 'failure')
+    await fillCredentials(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('alert')).toContainText('Preview: sign-in failed')
-    await page.getByLabel('Outcome').selectOption('success')
+    await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.')
+    await page.unrouteAll()
+    await mockAuth(page)
+    await page.locator('input[name="password"]').fill('fictional-password-123')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
   })

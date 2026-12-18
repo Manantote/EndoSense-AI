@@ -1,6 +1,6 @@
 # Botanical Liquid Glass Authentication — Motion Design
 
-**Status:** The Botanical Liquid Glass interface was introduced on `feature/patient-auth`. Supabase Auth integration is implemented on `feature/supabase-auth-integration`; see the latest milestone section below. The dated UI review sections describe the interface-only phase before that integration. Development preview success remains fictional, creates no session, and never unlocks protected routes.
+**Status:** The Botanical Liquid Glass interface was introduced on `feature/patient-auth`. Supabase Auth integration is implemented on `feature/supabase-auth-integration`; see the latest milestone section below. The dated UI review sections describe the interface-only phase before that integration. Development animation preview controls and synthetic auth outcomes have since been removed; success choreography is driven by confirmed Supabase responses.
 
 ## References and design direction
 
@@ -8,11 +8,11 @@ Available references in `/Volumes/T7/Edusense-AI/design-references/`: `glass-log
 
 ## Current implementation and motion review — 2026-12-16
 
-`frontend/src/pages/auth/AuthenticationExperience.tsx` now uses GSAP timelines for the entrance, the same-topology SVG liquid wave, the button stages, and the full-card 3D flip. Motion remains responsible for existing form/brand elements and reduced-motion detection; no element's transform is shared between Motion and GSAP. `gsap.context()` scopes and reverts the intro and success effects; the master wave timeline is killed on unmount. The liquid sweep takes 430 ms to cover, pauses for 20 ms beneath the opaque mask while layout changes, then takes 580 ms to uncover (1.03 s total). The shell height is locked during full cover and eases to the incoming form height with the uncover phase. The intro is 1.02 s after a 160 ms lead-in and runs once per session. The button contracts over 400 ms; its clearly labeled preview request is a controlled 850 ms; the check reveal is 380 ms; the whole-card flip is 860 ms; the isolated next-screen preview enters over 450 ms. Reduced motion bypasses the wave and entrance, sets the rear face directly, and stops ambient drift and particles.
+`frontend/src/pages/auth/AuthenticationExperience.tsx` uses GSAP timelines for the entrance, the same-topology SVG liquid wave, the button stages, and the full-card 3D flip. Motion remains responsible for existing form/brand elements and reduced-motion detection; no element's transform is shared between Motion and GSAP. `gsap.context()` scopes and reverts the intro and success effects; the master wave timeline is killed on unmount. The liquid sweep takes 430 ms to cover, pauses for 20 ms beneath the opaque mask while layout changes, then takes 580 ms to uncover (1.03 s total). The shell height is locked during full cover and eases to the incoming form height with the uncover phase. The intro is 1.02 s after a 160 ms lead-in and runs once per session. The button contracts while the Supabase request is pending; the check reveal begins only after a confirmed session, followed by the 860 ms whole-card flip. Reduced motion bypasses the wave and entrance, sets the rear face directly, and stops ambient drift and particles.
 
 Previous source causes: the old wave was a translucent CSS highlight rather than an opaque mask; the form route changed independently of it; signup only reordered the art grid cell; the success view was not a rotating two-face card; and the old screenshot assertions captured the intro overlay or loading phase. During repair, a legacy CSS sweep was also found translating the SVG element offscreen while GSAP animated its path; the old transform, clip and background are now explicitly cleared so the SVG path has one animation owner. The current capture tests wait for entrance and completed flip, and collect intermediate wave/button/flip screenshots plus separate WebM recordings. Chromium's recorder produced 25 fps in this environment (60 fps was not exposed). Mobile uses a top-to-bottom SVG boundary sweep; the card grows naturally and can scroll.
 
-The development demo is explicitly fictional. It can show failure recovery, a success check, a welcome flip and an isolated fictional next screen. It does not submit credentials, create an account/session, or route into patient data. Production authentication, server-authorized onboarding destination, responsive callback handling, and password reset/verification remain unimplemented pending Supabase configuration and integration.
+At the time of this UI-only review, a development demo showed fictional failure recovery, a success check, a welcome flip and an isolated next screen. It did not submit credentials, create an account/session, or route into patient data. Supabase authentication, callback handling, password reset and verification were integrated later and are documented below.
 
 ## Final layout and replay refinement — 2026-12-16
 
@@ -22,9 +22,9 @@ The account eyebrow and repeated helper copy were removed; the registration titl
 
 Light and dark \`:autofill\` and \`:-webkit-autofill\` rules mask the browser's default yellow fill with theme-specific sage/emerald colors, preserve text and caret colors, and retain a visible focus ring. Email and password \`autocomplete\` values remain enabled. The browser suite verifies the selectors, theme tokens and autocomplete declarations without triggering or capturing any saved real credentials.
 
-Development-only preview controls now sit outside the form card so they do not change the shared shell height. “Play success sequence” runs a controlled fictional response with a configurable fictional welcome name, without requiring credentials; “Replay success preview” repeats it from the welcome card. The check state remains present long enough to be read under reduced motion, with movement and stroke animation suppressed as requested. This preview never creates a session or unlocks a patient route.
+Development animation preview controls and fabricated success/failure responses were removed during the Supabase integration cleanup. Unit and browser tests exercise the same transitions with mocked Auth responses; no preview bypass remains in the authentication page. The check state remains present long enough to be read under reduced motion, with movement and stroke animation suppressed as requested.
 
-The updated Chromium suite covers 1440×900, 1280×800, 768×1024, 390×844 and 360×800, plus a 1024×720 zoom-equivalent viewport. It confirms stable 720 px desktop geometry and form fit, natural scrolling on smaller views, preserved mobile scroll position during mode changes, theme-specific autofill rules, reduced motion and credential-free success replay. Browser recordings were refreshed at 25 fps; 60 fps recording is unavailable in this environment.
+The updated Chromium suite covers 1440×900, 1280×800, 768×1024, 390×844 and 360×800, plus a 1024×720 zoom-equivalent viewport. It confirms stable 720 px desktop geometry and form fit, natural scrolling on smaller views, preserved mobile scroll position during mode changes, theme-specific autofill rules, reduced motion and mocked-auth success choreography. Browser recordings were refreshed at 25 fps; 60 fps recording is unavailable in this environment.
 
 Use the approved Botanical Glass palette (forest, emerald, jade, sage, mint, restrained dusty rose), Manrope headings, Inter interface copy, soft green ambient light, and frosted surfaces. Skills guide craft and accessibility but do not override this identity. UI UX Pro Max search guidance emphasizes contrast, keyboard access, visible focus, reduced motion and careful blur use. Keep familiar navigation and language; authentication is a focused task, not a dashboard redesign.
 
@@ -48,7 +48,7 @@ Reduced motion uses immediate form swaps, no flip/orb drift/particles, and a sta
 
 ## Proposed component and route structure
 
-The current preview is composed in `frontend/src/pages/auth/AuthenticationExperience.tsx`. A future refactor may split it into focused auth components after Supabase behavior is integrated; do not duplicate the existing page as part of animation tuning.
+The authentication experience is composed in `frontend/src/pages/auth/AuthenticationExperience.tsx`. A future refactor may split it into focused auth components; do not duplicate the existing page as part of animation tuning.
 
 Add lazy route boundaries for `/auth/sign-in`, `/auth/sign-up`, `/auth/recovery`, and `/auth/verify`; protect dashboard routes with actual Supabase session state and server authorization. Existing `App.tsx` currently routes directly to dashboard and onboarding; its root uses a local completion marker, and direct dashboard access is not protected. Replace that behavior as part of auth integration, never treat local storage as authorization. Load auth before chart-heavy dashboard modules; lazy-load dashboard, onboarding and chart/reports chunks with route-level `React.lazy`/`Suspense`.
 
@@ -64,7 +64,7 @@ Add lazy route boundaries for `/auth/sign-in`, `/auth/sign-up`, `/auth/recovery`
 
 ## Authentication and privacy prerequisites
 
-Architecture uses Supabase Auth for signup, verification, sign-in and recovery; hosted Supabase data plus FastAPI token validation and patient-level authorization remain separate integration work. Keep credentials out of source and browser logs. The preview remains explicitly development-only and cannot access protected routes.
+Architecture uses Supabase Auth for signup, verification, sign-in and recovery; hosted Supabase data plus FastAPI token validation and patient-level authorization remain separate integration work. Keep credentials out of source and browser logs. Automated animation checks use mocked Auth responses and cannot access real accounts.
 
 The onboarding prototype currently stores health drafts in `sessionStorage` and a completion flag in `localStorage`, and submit is simulated. Replace before collecting real health data; neither marker is an authorization source. No migrations or backend work is part of this plan.
 
@@ -87,4 +87,4 @@ The exact redirect URLs are formed from the current browser origin. With Vite's 
 
 The Supabase owner must confirm the allowed development and production origins. Email templates, project region, RLS policies, FastAPI token validation and patient-level authorization remain separate configuration or implementation dependencies. No migration or remote setting was changed in this milestone.
 
-The user reports completing manual live authentication testing with the shared project. This report is user-provided and was not independently reproduced here. Typecheck, lint, unit tests and browser tests passed with mocked responses; automated tests do not create accounts or send verification emails. Use fictional profiles and a controlled test inbox for any further manual checks.
+The user reports completing manual live authentication testing with the shared project. This report is user-provided and was not independently reproduced here. Typecheck, lint, unit tests and browser tests passed with mocked responses; automated tests do not create accounts or send verification emails. The development-only animation preview UI was removed, and the visual test suite now drives the real success and error states through mocked Supabase responses.

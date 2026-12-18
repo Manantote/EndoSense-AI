@@ -76,7 +76,7 @@ describe('Supabase authentication flows', () => {
     await user.type(screen.getByLabelText('Password'), 'incorrect-password')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.')
-    expect(screen.queryByText('SIGNED IN')).not.toBeInTheDocument()
+    expect(document.querySelector('.auth-face-back')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('shows a safe network failure and does not authenticate', async () => {
@@ -87,7 +87,7 @@ describe('Supabase authentication flows', () => {
     await user.type(screen.getByLabelText('Password'), 'fictional-password-123')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/connection problem/i)
-    expect(screen.queryByText('SIGNED IN')).not.toBeInTheDocument()
+    expect(document.querySelector('.auth-face-back')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('prevents duplicate submissions while a sign-in request is pending', async () => {

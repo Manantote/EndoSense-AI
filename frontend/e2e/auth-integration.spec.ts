@@ -48,7 +48,7 @@ test('registration requests verification and does not sign in without a session'
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText(/confirmation email will arrive/i)).toBeVisible()
   expect(signupRequests).toBe(1)
-  await expect(page.getByText('SIGNED IN')).toHaveCount(0)
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('login waits for Supabase response, then shows success and protected setup', async ({ page }) => {
@@ -89,14 +89,14 @@ test('incorrect credentials and network failure never show authenticated success
   await page.locator('input[name="password"]').fill('incorrect-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
-  await expect(page.getByText('SIGNED IN')).toHaveCount(0)
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
 
   await page.unrouteAll()
   await page.route('**/auth/v1/**', route => route.abort('failed'))
   await page.locator('input[name="password"]').fill('fictional-password-123')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toHaveText(/connection problem/i)
-  await expect(page.getByText('SIGNED IN')).toHaveCount(0)
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('password recovery sends a redirect to the reset route and expired callbacks stay unauthenticated', async ({ page }) => {

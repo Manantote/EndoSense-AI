@@ -24,16 +24,12 @@ export function AuthenticationExperience() {
   const { preference, setPreference } = useTheme()
   const mode: Mode = location.pathname.endsWith('sign-up') ? 'sign-up' : location.pathname.endsWith('recovery') ? 'recovery' : location.pathname.endsWith('verify') ? 'verify' : 'sign-in'
   const [state, setState] = useState<AuthState>('idle')
-  const [previewEnabled, setPreviewEnabled] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [previewResult, setPreviewResult] = useState<'success'|'failure'>('success')
   const [notice, setNotice] = useState('')
   const [intro, setIntro] = useState(() => !prefersReducedMotion && !sessionStorage.getItem('endosense-intro-seen'))
   const [waveActive, setWaveActive] = useState(false)
   const [concealed, setConcealed] = useState(false)
-  const [demoNext, setDemoNext] = useState(false)
-  const [previewName, setPreviewName] = useState('friend')
-  const [authenticatedSuccess, setAuthenticatedSuccess] = useState(false)
+  const [welcomeName, setWelcomeName] = useState('friend')
   const [resendCooldown, setResendCooldown] = useState(0)
   const submissionLock = useRef(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -42,7 +38,6 @@ export function AuthenticationExperience() {
   const frontRef = useRef<HTMLElement>(null)
   const waveRef = useRef<SVGPathElement>(null)
   const flipRef = useRef<HTMLDivElement>(null)
-  const demoNextRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<gsap.core.Timeline | null>(null)
   const waveSideRef = useRef<'left'|'right'>('left')
   const success = state === 'success'
@@ -75,29 +70,6 @@ export function AuthenticationExperience() {
     const timer = window.setTimeout(() => { setIntro(false); sessionStorage.setItem('endosense-intro-seen', '1') }, 1350)
     return () => window.clearTimeout(timer)
   }, [intro])
-
-  useEffect(() => {
-    if (!demoNext) return
-    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const dialog = demoNextRef.current
-    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? [])
-    focusable()[0]?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); setDemoNext(false); return }
-      if (event.key !== 'Tab') return
-      const items = focusable()
-      if (!items.length) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      returnFocus?.focus()
-    }
-  }, [demoNext])
 
   useEffect(() => {
     if (!resendCooldown) return
@@ -189,11 +161,6 @@ export function AuthenticationExperience() {
     if ((mode === 'sign-in' || mode === 'sign-up') && !password) { setState('failed'); setNotice('Enter your password.'); return }
     if (mode === 'sign-up' && password !== confirmPassword) { setState('failed'); setNotice('The passwords do not match.'); return }
 
-    if (import.meta.env.DEV && previewEnabled) {
-      await playFictionalPreview(previewResult, preferredName || previewName)
-      return
-    }
-
     submissionLock.current = true
     setState('submitting')
     try {
@@ -202,8 +169,7 @@ export function AuthenticationExperience() {
         if (error) throw error
         if (!data.session || !data.user) throw new Error('Authentication did not return a valid session.')
         clearPasswordFields()
-        setAuthenticatedSuccess(true)
-        setPreviewName(typeof data.user.user_metadata?.preferred_name === 'string' ? data.user.user_metadata.preferred_name : 'friend')
+        setWelcomeName(typeof data.user.user_metadata?.preferred_name === 'string' ? data.user.user_metadata.preferred_name : 'friend')
         setState('confirming')
         await new Promise(resolve => window.setTimeout(resolve, 380))
         setState('success')
@@ -220,15 +186,13 @@ export function AuthenticationExperience() {
         if (error) throw error
         if (data.session && data.user) {
           clearPasswordFields()
-          setAuthenticatedSuccess(true)
-          setPreviewName(preferredName || 'friend')
+          setWelcomeName(preferredName || 'friend')
           setState('confirming')
           await new Promise(resolve => window.setTimeout(resolve, 380))
           setState('success')
           return
         }
         clearPasswordFields()
-        setAuthenticatedSuccess(false)
         navigate('/auth/verify', { replace: true })
         setState('idle')
         setNotice('If the address can be registered, a confirmation email will arrive shortly. Confirm it before signing in.')
@@ -254,7 +218,6 @@ export function AuthenticationExperience() {
       setResendCooldown(30)
       setNotice('If a confirmation is pending for that address, a new email will arrive shortly.')
     } catch (error) {
-      setAuthenticatedSuccess(false)
       setState('failed')
       setNotice(getAuthErrorMessage(error))
       form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => { input.value = '' })
@@ -276,28 +239,12 @@ export function AuthenticationExperience() {
     return 'We could not sign you in. Check your details and try again.'
   }
 
-  async function playFictionalPreview(outcome: 'success' | 'failure', name = previewName) {
-    if (!import.meta.env.DEV || state === 'submitting' || state === 'confirming') return
-    setAuthenticatedSuccess(false)
-    setNotice('')
-    setPreviewName(name)
-    setState('submitting')
-    // Deterministic, explicitly labeled preview. It never creates a session or grants route access.
-    await new Promise(resolve => window.setTimeout(resolve, 850))
-    if (outcome === 'failure') { setState('failed'); setNotice('Preview: sign-in failed. Check your details and try again.'); return }
-    setState('confirming')
-    // Keep the static success status perceivable under reduced motion as well.
-    await new Promise(resolve => window.setTimeout(resolve, 380))
-    setState('success')
-  }
-
   const title = mode === 'sign-in' ? 'Welcome back.' : mode === 'sign-up' ? 'Create your account.' : mode === 'recovery' ? 'Reset your password.' : 'Verify your email.'
   const subtitle = mode === 'sign-in' ? 'Sign in to your EndoSense account.' : mode === 'sign-up' ? 'A private space to understand your health.' : mode === 'recovery' ? 'We’ll send a reset link if an account exists.' : 'Resend verification after account setup is connected.'
 
   return <main className={`auth-page ${intro ? 'intro-playing' : ''}`} data-auth-state={state}>
     <Ambient />
     <header className="auth-topbar"><BrandMark/><label className="auth-theme"><span className="sr-only">Theme</span><select aria-label="Theme preference" value={preference} onChange={e => setPreference(e.target.value as 'light'|'dark'|'system')}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
-    {import.meta.env.DEV&&<details className="preview-tools auth-preview-tools"><summary>Development animation preview</summary><div><label><input type="checkbox" checked={previewEnabled} onChange={e=>setPreviewEnabled(e.target.checked)}/> Enable fictional preview only</label><label>Outcome <select value={previewResult} onChange={e=>setPreviewResult(e.target.value as 'success'|'failure')}><option value="success">Success animation</option><option value="failure">Failure state</option></select></label><label>Fictional welcome name <input value={previewName} maxLength={32} onChange={e=>setPreviewName(e.target.value.trimStart())}/></label><button type="button" className="auth-secondary preview-run" onClick={()=>void playFictionalPreview('success')}>Play success sequence</button></div><small>Fictional only. Creates no account, session, or patient-route access.</small></details>}
     <div className="auth-perspective" ref={shellRef}>
       <div className={`auth-flip-inner ${success ? 'is-flipped' : ''}`} ref={flipRef}>
         <section ref={frontRef} className={`auth-shell glass auth-face auth-face-front ${mode === 'sign-up' ? 'signup-mode' : ''} ${switching ? 'wave-switching' : ''}`} aria-label="EndoSense account access" aria-hidden={success} inert={success}>
@@ -319,13 +266,12 @@ export function AuthenticationExperience() {
           <svg className={`auth-liquid ${waveActive?'is-active':''}`} viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="liquid-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#143d31"/><stop offset=".54" stopColor="#24644a"/><stop offset="1" stopColor="#43815d"/></linearGradient></defs><path ref={waveRef}/></svg>
         </section>
         <section className="auth-shell glass auth-face auth-face-back" aria-label="Authentication welcome" aria-hidden={!success} inert={!success}>
-          <div className="welcome-scene"><div className="welcome-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m13 24 7 7 15-16"/></svg></div><span className="auth-kicker">{authenticatedSuccess ? 'SIGNED IN' : 'PREVIEW SUCCESS'}</span><h1>Welcome, {previewName}.</h1><p>{authenticatedSuccess ? 'Your session is confirmed.' : 'This is a fictional animation preview. No session was created.'}</p><div className="welcome-particles" aria-hidden="true"><i/><i/><i/><i/><i/></div><button className="auth-submit welcome-continue" onClick={()=>authenticatedSuccess ? navigate('/onboarding', { replace: true }) : setDemoNext(true)}>{authenticatedSuccess ? 'Continue to secure setup' : 'Preview next screen'}</button>{!authenticatedSuccess&&import.meta.env.DEV&&<button className="auth-secondary" onClick={()=>void playFictionalPreview('success')}>Replay success preview</button>}<button className="auth-secondary" onClick={()=>{setState('idle');setAuthenticatedSuccess(false);setNotice('');setShowPassword(false)}}>Return to sign in</button></div>
+          <div className="welcome-scene"><div className="welcome-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m13 24 7 7 15-16"/></svg></div><span className="auth-kicker">SIGNED IN</span><h1>Welcome, {welcomeName}.</h1><p>Your session is confirmed.</p><div className="welcome-particles" aria-hidden="true"><i/><i/><i/><i/><i/></div><button className="auth-submit welcome-continue" onClick={()=>navigate('/onboarding', { replace: true })}>Continue to secure setup</button><button className="auth-secondary" onClick={()=>{setState('idle');setNotice('');setShowPassword(false)}}>Return to sign in</button></div>
           <div className="welcome-illustration" aria-hidden="true"><div className="illus-orbit"/><div className="illus-leaf leaf-a"/><div className="illus-leaf leaf-b"/><div className="illus-leaf leaf-c"/><div className="illus-center"><Heart size={34}/></div></div>
         </section>
       </div>
     </div>
     <footer className="auth-footer"><span>EndoSense AI</span><Link to="/auth/verify">Email verification</Link></footer>
-    {demoNext&&<div ref={demoNextRef} className="demo-next" role="dialog" aria-modal="true" aria-label="Fictional next screen"><span className="auth-kicker">DEVELOPMENT PREVIEW · FICTIONAL DATA</span><h2>Your space is ready to explore.</h2><p>This preview does not open patient records or the dashboard.</p><div className="demo-next-card glass"><span>Today’s check-in</span><strong>How are you feeling?</strong></div><button className="auth-secondary" onClick={()=>setDemoNext(false)}>Back to welcome</button></div>}
     {intro&&!prefersReducedMotion&&<motion.div className="brand-intro" initial={{opacity:1}} animate={{opacity:0}} transition={{duration:.35,delay:1}} aria-hidden="true"><motion.div className="intro-heart" initial={{pathLength:0}} animate={{pathLength:1}} transition={{duration:.65}}><Heart size={42}/></motion.div><motion.span initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:.42,duration:.4}}>endosense<span>.</span></motion.span></motion.div>}
   </main>
 }
