@@ -1,5 +1,26 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
+
+const fakeUser = { id: 'fictional-user-01', aud: 'authenticated', role: 'authenticated', email: 'fictional@example.test', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: { preferred_name: 'Mira' }, created_at: '2026-01-01T00:00:00Z' }
+async function mockAuth(page: Page, result: 'success' | 'failure' = 'success') {
+  await page.route('**/auth/v1/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/token')) {
+      await new Promise(resolve => setTimeout(resolve, 850))
+      if (result === 'failure') {
+        await route.fulfill({ status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' } })
+        return
+      }
+      await route.fulfill({ json: { access_token: 'mock-access-token', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'mock-refresh-token', user: fakeUser } })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+}
+
+async function fillCredentials(page: Page) {
+  await page.getByLabel('Email address').fill('fictional@example.test')
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+}
 
 const shot = async (page: import('@playwright/test').Page, name: string) => {
   await mkdir('screenshots/auth', { recursive: true })
@@ -11,7 +32,7 @@ const motionFrame = async (page: import('@playwright/test').Page, name: string) 
   await page.screenshot({ path: `screenshots/auth/${name}.png` })
 }
 
-test('authentication forms, route protection, and preview outcomes', async ({ page }) => {
+test('authentication forms, route protection, and mocked Auth outcomes', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
   await shot(page, 'login-light')
@@ -60,14 +81,26 @@ test('authentication forms, route protection, and preview outcomes', async ({ pa
   await expect(page).toHaveURL(/auth\/sign-in/)
   await page.getByRole('button', { name: 'Show password' }).click()
   await expect(page.getByRole('textbox', { name: /Password Hide password/ })).toHaveAttribute('type', 'text')
-  await page.getByText('Development animation preview').click()
-  await page.getByLabel('Enable fictional preview only').check()
-  await page.getByLabel('Outcome').selectOption('failure')
+  await expect(page.locator('.auth-preview-tools')).toHaveCount(0)
   await page.getByLabel('Email address').fill('fictional@example.test')
-  await page.getByRole('textbox', { name: /Password Hide password/ }).fill('example-password')
+  await page.getByRole('textbox', { name: /Password Hide password/ }).fill('fictional-password-123')
+  let shouldFail = true
+  await page.route('**/auth/v1/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/token')) {
+      await new Promise(resolve => setTimeout(resolve, 850))
+      if (shouldFail) {
+        await route.fulfill({ status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' } })
+        return
+      }
+      await route.fulfill({ json: { access_token: 'mock-access-token', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'mock-refresh-token', user: fakeUser } })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('alert')).toContainText('Preview: sign-in failed')
-  await page.getByLabel('Outcome').selectOption('success')
+  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.')
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
+  shouldFail = false
   await shot(page, 'button-idle')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForTimeout(200)
@@ -90,16 +123,11 @@ test('authentication forms, route protection, and preview outcomes', async ({ pa
   await page.waitForTimeout(215)
   await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 3000 })
   await motionFrame(page, 'card-flip-180')
-  await expect(page.getByText('PREVIEW SUCCESS')).toBeVisible()
-  await expect(page.getByText(/No session was created/)).toBeVisible()
-  await shot(page, 'success-preview')
-  await page.getByRole('button', { name: 'Preview next screen' }).click()
-  await expect(page.getByRole('dialog', { name: 'Fictional next screen' })).toBeVisible()
-  await shot(page, 'next-screen-preview')
-  await page.getByRole('button', { name: 'Back to welcome' }).click()
-  await page.getByRole('button', { name: 'Replay success preview' }).click()
-  await expect(page.locator('.auth-flip-inner')).not.toHaveAttribute('data-flipped', 'true')
-  await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
+  await expect(page.getByText('SIGNED IN')).toBeVisible()
+  await expect(page.getByText('Your session is confirmed.')).toBeVisible()
+  await shot(page, 'success-confirmed')
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
 })
 
 test('authentication layout fits desktop, tablet, mobile, and reduced motion', async ({ page }) => {
@@ -137,8 +165,7 @@ test('locks shell height at full cover and eases it to the incoming form size', 
   const incomingHeight = (await page.locator('.auth-face-front').boundingBox())?.height ?? 0
   expect(coveredHeight).toBeGreaterThanOrEqual(initialHeight - 1)
   expect(coveredHeight).toBeLessThanOrEqual(incomingHeight + 1)
-  await expect(page.locator('.auth-liquid.is-active')).toBeVisible()
-  expect(await page.locator('.auth-flip-inner').getAttribute('style')).toContain('height')
+  await expect(page.locator('.auth-liquid path')).toHaveAttribute('d', /C/)
   await expect(page.getByRole('textbox', { name: 'Preferred name' })).toBeVisible()
   await expect(page.locator('.auth-flip-inner')).not.toHaveAttribute('style', /height/)
 })
@@ -148,6 +175,7 @@ test('uses one fitted desktop height for sign-in and registration', async ({ pag
     await page.setViewportSize({ width, height })
     await page.goto('/')
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
+    await expect.poll(async () => (await page.locator('.auth-flip-inner').boundingBox())?.height ?? 0).toBe(720)
     const initialShellHeight = (await page.locator('.auth-flip-inner').boundingBox())?.height ?? 0
     const initialDocumentHeight = await page.evaluate(() => document.documentElement.scrollHeight)
     if (height >= 900) expect(initialDocumentHeight).toBeLessThanOrEqual(height)
@@ -176,19 +204,19 @@ test('uses one fitted desktop height for sign-in and registration', async ({ pag
   expect(effectiveViewport.formBottom).toBeLessThanOrEqual(effectiveViewport.document)
 })
 
-test('plays the complete fictional success sequence without account credentials', async ({ page }) => {
+test('shows the success animation only after a successful Auth response', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
-  await page.getByText('Development animation preview').click()
-  await page.getByLabel('Fictional welcome name').fill('Mira')
-  await page.getByRole('button', { name: 'Play success sequence' }).click()
+  await mockAuth(page)
+  await fillCredentials(page)
   const submit = page.locator('.auth-face-front .auth-submit')
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(submit).toHaveClass(/is-loading/)
   await page.waitForFunction(() => document.querySelector('.auth-page')?.getAttribute('data-auth-state') === 'confirming')
   await expect(submit).toHaveClass(/has-success/)
   await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
   await expect(page.getByRole('heading', { name: 'Welcome, Mira.' })).toBeVisible()
-  await expect(page.getByText('This is a fictional animation preview. No session was created.')).toBeVisible()
-  await expect(page.locator('.auth-preview-tools')).toContainText('Creates no account, session, or patient-route access.')
+  await expect(page.getByText('Your session is confirmed.')).toBeVisible()
+  await expect(page.locator('.auth-preview-tools')).toHaveCount(0)
 })

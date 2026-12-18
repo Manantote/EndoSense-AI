@@ -1,0 +1,123 @@
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+const fakeUser = {
+  id: 'fictional-patient-01',
+  aud: 'authenticated',
+  role: 'authenticated',
+  email: 'fictional@example.test',
+  email_confirmed_at: '2026-01-01T00:00:00Z',
+  app_metadata: { provider: 'email', providers: ['email'] },
+  user_metadata: { preferred_name: 'Mira' },
+  created_at: '2026-01-01T00:00:00Z',
+}
+
+function fakeSession() {
+  return {
+    access_token: 'mock-access-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: 'mock-refresh-token',
+    user: fakeUser,
+  }
+}
+
+async function mockAuth(page: Page, handler: (route: Route) => Promise<void>) {
+  await page.route('**/auth/v1/**', handler)
+}
+
+test('registration requests verification and does not sign in without a session', async ({ page }) => {
+  let signupRequests = 0
+  await mockAuth(page, async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/signup')) {
+      signupRequests += 1
+      await route.fulfill({ json: { id: fakeUser.id, email: fakeUser.email, user_metadata: { preferred_name: 'Mira' }, created_at: fakeUser.created_at } })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'Create your account.' })).toBeVisible({ timeout: 5000 })
+  await page.getByLabel('Preferred name').fill('Mira')
+  await page.getByLabel('Email address').fill('fictional@example.test')
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByLabel('Confirm password').fill('fictional-password-123')
+  await page.getByRole('checkbox', { name: /agree to the privacy terms/i }).check()
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText(/confirmation email will arrive/i)).toBeVisible()
+  expect(signupRequests).toBe(1)
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
+})
+
+test('login waits for Supabase response, then shows success and protected setup', async ({ page }) => {
+  await mockAuth(page, async route => {
+    const requestUrl = new URL(route.request().url())
+    if (requestUrl.pathname.endsWith('/token')) {
+      await new Promise(resolve => setTimeout(resolve, 650))
+      await route.fulfill({ json: fakeSession() })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+
+  await page.goto('/')
+  await page.getByLabel('Email address').fill('fictional@example.test')
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.locator('.auth-submit.is-loading')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome, Mira.' })).toBeVisible({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/auth\/sign-in$/)
+})
+
+test('incorrect credentials and network failure never show authenticated success', async ({ page }) => {
+  await mockAuth(page, async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/token')) {
+      await route.fulfill({ status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' } })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+  await page.goto('/')
+  await page.getByLabel('Email address').fill('fictional@example.test')
+  await page.locator('input[name="password"]').fill('incorrect-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
+
+  await page.unrouteAll()
+  await page.route('**/auth/v1/**', route => route.abort('failed'))
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toHaveText(/connection problem/i)
+  await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
+})
+
+test('password recovery sends a redirect to the reset route and expired callbacks stay unauthenticated', async ({ page }) => {
+  let recoveryRedirect = ''
+  await mockAuth(page, async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/recover')) {
+      const requestUrl = new URL(route.request().url())
+      recoveryRedirect = requestUrl.searchParams.get('redirect_to') ?? String(route.request().postDataJSON()?.redirect_to ?? '')
+      await route.fulfill({ status: 200, json: {} })
+      return
+    }
+    await route.fulfill({ json: {} })
+  })
+  await page.goto('/auth/recovery')
+  await page.getByLabel('Email address').fill('fictional@example.test')
+  await page.getByRole('button', { name: /Send reset link/ }).click()
+  await expect(page.getByRole('alert')).toHaveText(/password reset email will arrive/i)
+  expect(recoveryRedirect).toBe('http://127.0.0.1:4173/auth/reset-password')
+
+  await page.goto('/auth/callback?error=access_denied')
+  await expect(page.getByRole('heading', { name: 'This link could not be confirmed.' })).toBeVisible()
+  await page.goto('/auth/reset-password')
+  await expect(page.getByRole('heading', { name: 'Recovery link unavailable.' })).toBeVisible()
+})
