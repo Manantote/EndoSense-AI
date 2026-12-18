@@ -8,6 +8,14 @@ The `main` branch contains a React, TypeScript and Vite frontend prototype: a Bo
 
 The remote `feature/endosense-database` branch contains an initial Supabase migration for five tables and setup documentation. It is not part of the inspected `main` tree and its migration has not been applied by this task. No FastAPI backend or ML inference implementation was found in the inspected main tree. See [the development roadmap](docs/development_roadmap.md) for planned work.
 
+### Supabase authentication milestone (`feature/supabase-auth-integration`)
+
+This branch integrates the approved Botanical Liquid Glass authentication UI with Supabase Auth. It includes email/password registration and sign-in, email confirmation resend, password recovery and reset, callback handling, session restoration and logout, and session-protected `/onboarding` and `/dashboard` routes. The UI remains unchanged; development animation previews are isolated and cannot create a session or authorize a route. The Supabase client accepts a publishable key or a legacy anon key and rejects non-public JWT roles.
+
+Until the patient database schema and backend authorization work are approved, both protected patient routes show a safe authenticated setup placeholder. Authentication does not persist onboarding or health data, and client route protection does not replace Supabase RLS or FastAPI authorization. Do not collect real health information in this milestone.
+
+The user reports completing manual live testing of authentication with the shared Supabase project. This is a user-reported result; it was not independently repeated as part of this repository update. Automated unit and browser tests use mocked Auth responses and do not create accounts or send email. See [authentication implementation and setup](docs/authentication_motion_design.md) for callback URL requirements and remaining dependencies.
+
 ## Proposed architecture (pending team approval)
 
 - React and TypeScript frontend preserves existing UI and uses Supabase Auth for registration, sign-in, email verification and recovery.

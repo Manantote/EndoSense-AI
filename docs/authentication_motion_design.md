@@ -1,6 +1,6 @@
 # Botanical Liquid Glass Authentication — Motion Design
 
-**Status:** Authentication interface and development-only animation preview are implemented on `feature/patient-auth`. Real Supabase authentication is not configured. Preview success creates no session and never unlocks protected routes; connect confirmed server-backed auth before enabling production success choreography.
+**Status:** The Botanical Liquid Glass interface was introduced on `feature/patient-auth`. Supabase Auth integration is implemented on `feature/supabase-auth-integration`; see the latest milestone section below. The dated UI review sections describe the interface-only phase before that integration. Development preview success remains fictional, creates no session, and never unlocks protected routes.
 
 ## References and design direction
 
@@ -64,7 +64,7 @@ Add lazy route boundaries for `/auth/sign-in`, `/auth/sign-up`, `/auth/recovery`
 
 ## Authentication and privacy prerequisites
 
-Architecture proposes Supabase Auth for signup, verification, sign-in and recovery; hosted Supabase data plus FastAPI token validation and patient-level authorization. Actual project URL/keys, email templates, redirect allowlists, callback/deep-link behavior, session refresh, logout, error/rate-limit behavior, and backend verification endpoints are not confirmed in this checkout. Keep credentials out of source and browser logs. Do not add a fake auth bypass; any preview must be explicitly development-only and unable to access protected routes in normal mode.
+Architecture uses Supabase Auth for signup, verification, sign-in and recovery; hosted Supabase data plus FastAPI token validation and patient-level authorization remain separate integration work. Keep credentials out of source and browser logs. The preview remains explicitly development-only and cannot access protected routes.
 
 The onboarding prototype currently stores health drafts in `sessionStorage` and a completion flag in `localStorage`, and submit is simulated. Replace before collecting real health data; neither marker is an authorization source. No migrations or backend work is part of this plan.
 
@@ -73,3 +73,18 @@ The onboarding prototype currently stores health drafts in `sessionStorage` and 
 Animate transform/opacity and SVG path/clip geometry; avoid continuous backdrop-filter animation, large blurs, WebGL and per-frame layout. Keep orbs slow and low contrast; pause offscreen. Respect reduced motion. Lazy-load auth/dashboard/onboarding routes so sign-in does not eagerly load Recharts. Measure production chunk sizes after implementation and verify no visual regressions in current dashboard/onboarding.
 
 Accept when login/signup transitions work in both directions on desktop and mobile; focus and values remain coherent; password values never survive transitions; loading reflects a real request; success appears only after confirmed auth; failures are announced and recoverable; routes require an actual session; light/dark/system, keyboard, contrast and reduced-motion checks pass; and the existing dashboard/onboarding remain visually intact.
+
+## Supabase integration milestone — 2026-12-19
+
+**Status:** Implemented on `feature/supabase-auth-integration`. The existing page now uses `supabase.auth.signUp`, `signInWithPassword`, `resend`, `resetPasswordForEmail`, and `updateUser`. Registration stores only `preferred_name` in Auth user metadata. A signup response without a session routes to the verification state; only a sign-in response containing both a user and session starts the authenticated checkmark and card flip. Supabase's configured URL handling consumes the callback once; the app does not separately exchange the callback code.
+
+`AuthProvider` restores the SDK-managed session, subscribes to auth changes, and signs out through Supabase. Protected `/onboarding` and `/dashboard` routes wait for session initialization and redirect anonymous users to sign-in. Account changes and logout clear prototype onboarding storage keys. Both protected paths currently show a safe setup placeholder because the finalized patient schema and server-backed onboarding workflow are pending. The client guard does not replace RLS or backend authorization.
+
+The exact redirect URLs are formed from the current browser origin. With Vite's default local origin, configure these in the Supabase redirect allowlist before using email flows:
+
+- `http://localhost:5173/auth/callback`
+- `http://localhost:5173/auth/reset-password`
+
+The Supabase owner must confirm the allowed development and production origins. Email templates, project region, RLS policies, FastAPI token validation and patient-level authorization remain separate configuration or implementation dependencies. No migration or remote setting was changed in this milestone.
+
+The user reports completing manual live authentication testing with the shared project. This report is user-provided and was not independently reproduced here. Typecheck, lint, unit tests and browser tests passed with mocked responses; automated tests do not create accounts or send verification emails. Use fictional profiles and a controlled test inbox for any further manual checks.

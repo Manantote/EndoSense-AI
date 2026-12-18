@@ -165,3 +165,6 @@ body{transition:background-color .24s ease,color .24s ease}
   .dark .auth-form-panel{background:linear-gradient(135deg,rgba(223,255,231,.05),rgba(17,43,32,.08))}
   .auth-preview-tools{width:100%;max-width:480px;margin:0 auto 9px}
 }
+
+.auth-notice-success{background:#e6f3e9;color:#214d38}
+.dark .auth-notice-success{background:#294638;color:#c7ead1}

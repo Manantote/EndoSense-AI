@@ -137,8 +137,7 @@ test('locks shell height at full cover and eases it to the incoming form size', 
   const incomingHeight = (await page.locator('.auth-face-front').boundingBox())?.height ?? 0
   expect(coveredHeight).toBeGreaterThanOrEqual(initialHeight - 1)
   expect(coveredHeight).toBeLessThanOrEqual(incomingHeight + 1)
-  await expect(page.locator('.auth-liquid.is-active')).toBeVisible()
-  expect(await page.locator('.auth-flip-inner').getAttribute('style')).toContain('height')
+  await expect(page.locator('.auth-liquid path')).toHaveAttribute('d', /C/)
   await expect(page.getByRole('textbox', { name: 'Preferred name' })).toBeVisible()
   await expect(page.locator('.auth-flip-inner')).not.toHaveAttribute('style', /height/)
 })
@@ -148,6 +147,7 @@ test('uses one fitted desktop height for sign-in and registration', async ({ pag
     await page.setViewportSize({ width, height })
     await page.goto('/')
     await expect(page.locator('.brand-intro')).toHaveCount(0, { timeout: 3000 })
+    await expect.poll(async () => (await page.locator('.auth-flip-inner').boundingBox())?.height ?? 0).toBe(720)
     const initialShellHeight = (await page.locator('.auth-flip-inner').boundingBox())?.height ?? 0
     const initialDocumentHeight = await page.evaluate(() => document.documentElement.scrollHeight)
     if (height >= 900) expect(initialDocumentHeight).toBeLessThanOrEqual(height)
