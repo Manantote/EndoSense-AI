@@ -1,25 +1,23 @@
-# Privacy and Security Design
+# Privacy and security design
 
-> **Status:** Draft Placeholder — Detailed threat model, retention schedules, and compliance checklists are `TBD`.
+**Status:** Proposed controls for team and institutional review. This is not a compliance certification. Use fictional accounts and health information in development. Hosted Supabase stores data in the cloud; choose and document the project region and access policy before use.
 
-## Purpose
+## Identity and authorization
 
-This document outlines the privacy-by-design and security architecture of **EndoSense AI**, given the high sensitivity of menstrual, reproductive, and clinical health data.
+Supabase Auth is the single user identity system for registration, email verification, sign-in, token refresh and password recovery. Do not retain the root README's proposed Argon2id/FastAPI password system alongside it. FastAPI validates Supabase access tokens and enforces patient-level ownership and narrowly scoped clinician authorization on every request. User IDs in client payloads do not grant access. RLS is enabled on patient tables and tested with separate fictional accounts. Keep service-role credentials server-side and out of browser bundles, source, logs and chat.
 
-## 1. Authentication & Access Control
+## Data handling and consent
 
-- **Password Hashing:** Argon2id (parameters `TBD`).
-- **Session / Token Management:** Short-lived access tokens (`ACCESS_TOKEN_EXPIRE_MINUTES=30` in `.env.example`); refresh token strategy `TBD`.
-- **Role-Based Access Control (RBAC):** Strict separation between `patient`, `doctor`, and `researcher` capabilities.
+Health data and incomplete onboarding progress are persisted only in authenticated, access-controlled backend storage; do not place sensitive values in browser `localStorage` or `sessionStorage`. Clear transient in-memory form data on logout and account changes. Store only fields necessary for the approved feature. Missing values remain unknown/null. Separate privacy/application terms, optional research participation and report-sharing permission; ordinary tracking and assessment must work when research consent is declined. Record policy version, choice, timestamp and withdrawal history. Revoke clinician access when consent is withdrawn, subject to the approved retention rules.
 
-## 2. Consent & Data Minimization
+Research data eligibility requires explicit research consent, verification and dataset compatibility. De-identification does not alone guarantee anonymity. Keep direct identifiers outside research features and document re-identification risk, linkage handling, retention and access. Never merge unrelated datasets without provenance and compatibility review. Individual clinician feedback cannot trigger training or deployment.
 
-- **Explicit Opt-In:** Patients explicitly control whether their reports are shared with a clinician and whether de-identified data may be used for research/retraining.
-- **De-identification for ML:** Direct identifiers must be stripped before data enters the ML training or evaluation pipeline. Exact de-identification protocol: `TBD`.
-- **Non-Diagnostic Guardrails:** UI and PDF reports must clearly separate personal statistical trends from experimental ML outputs and include medical disclaimers.
+## Access, storage and audit
 
-## 3. Data Protection & Repository Hygiene
+Restrict clinician access to a verified clinician and specifically shared report/patient scope; avoid broad cross-patient access. Reports use private storage and expiring access. Audit privileged reads, writes, consent changes, report shares and model approval with minimum necessary metadata. Exclude health payloads, bearer tokens and credentials from logs. Define retention, account deletion, backups, report expiration, consent withdrawal and derived-data deletion before real collection.
 
-- **In-Transit & At-Rest Encryption:** TLS in production (`TBD`); database/volume encryption at rest (`TBD`).
-- **Git & Artifact Exclusion:** `.env`, raw/processed datasets, private reports, backups, logs, keys, and ML artifacts are excluded via `.gitignore`.
-- **Audit Logging:** Planned logging of sensitive record access and clinical feedback actions (`TBD`).
+Use TLS in transit and appropriately configured cloud/database/storage encryption at rest; verify provider configuration rather than assuming it. Establish secret management, least-privilege team access, incident handling and backup recovery procedures. Legal, institutional, age/minor, jurisdiction and consent requirements remain pending review.
+
+## Patient-facing safeguards
+
+Patient views distinguish personal descriptive statistics from experimental research. Do not frame unvalidated outputs as diagnoses or clinically reliable risk. Provide clinician-reviewed urgent medical guidance independently of any model result. Use fictional examples and demo data only.
