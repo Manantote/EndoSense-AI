@@ -1,0 +1,116 @@
+"""FastAPI application entrypoint for EndoSense AI."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.v1 import (
+    consents,
+    cycles,
+    daily_logs,
+    health,
+    me,
+    onboarding,
+    profiles,
+    questionnaires,
+    wearables,
+)
+from app.core.config import get_settings
+from app.core.errors import ApiError, error_envelope
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version="0.2.0",
+        description=(
+            "Privacy-focused backend API for EndoSense AI patient onboarding, "
+            "consent management, versioned questionnaires, menstrual cycles, "
+            "and daily symptom monitoring. Uses Supabase Auth JWT validation and "
+            "PostgreSQL Row Level Security (RLS)."
+        ),
+        openapi_url="/openapi.json",
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+    )
+
+    @app.middleware("http")
+    async def request_id_and_cache_headers(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        if request.url.path.startswith("/api/v1/") and not request.url.path.endswith("/health"):
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
+    @app.exception_handler(ApiError)
+    async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_envelope(exc.code, exc.message, request_id),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        # Return field names & messages without echoing submitted sensitive values
+        safe_issues = [
+            f"{'.'.join(str(loc) for loc in err.get('loc', []))}: {err.get('msg', 'invalid')}"
+            for err in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content=error_envelope(
+                "validation_error",
+                "; ".join(safe_issues) or "Request validation failed.",
+                request_id,
+            ),
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        return JSONResponse(
+            status_code=500,
+            content=error_envelope(
+                "internal_error",
+                "An unexpected server error occurred.",
+                request_id,
+            ),
+        )
+
+    prefix = "/api/v1"
+    app.include_router(health.router, prefix=prefix)
+    app.include_router(me.router, prefix=prefix)
+    app.include_router(profiles.router, prefix=prefix)
+    app.include_router(onboarding.router, prefix=prefix)
+    app.include_router(questionnaires.router, prefix=prefix)
+    app.include_router(daily_logs.router, prefix=prefix)
+    app.include_router(cycles.router, prefix=prefix)
+    app.include_router(consents.router, prefix=prefix)
+    app.include_router(wearables.router, prefix=prefix)
+
+    return app
+
+
+app = create_app()
