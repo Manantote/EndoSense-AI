@@ -1,51 +1,488 @@
-import { useRef, useState } from 'react'
-import { format } from 'date-fns'
-import { Activity, ArrowRight, Bed, CalendarDays, Check, ChevronRight, Clock3, FileText, Heart, HeartPulse, Moon, Sun } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { format, subDays } from 'date-fns'
+import {
+  Activity,
+  ArrowRight,
+  Bed,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock3,
+  FileText,
+  Heart,
+  HeartPulse,
+  Moon,
+  Plus,
+  Sparkles,
+  Sun,
+} from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { motion, useReducedMotion } from 'motion/react'
 import { CheckInDialog } from '@/components/dashboard/CheckInDialog'
 import { ReportDialog } from '@/components/dashboard/ReportDialog'
 import { Navigation } from '@/components/navigation/Navigation'
 import { GlassCard } from '@/components/ui/GlassCard'
-import { initialEntries, dateKey, fictionalCycleStart } from '@/data/mockHealthData'
+import {
+  apiClient,
+  dailyLogDtoToEntry,
+  GOAL_LABELS,
+  localDateKey,
+  type CycleDto,
+  type ProfileDto,
+  type WearableDailyDto,
+} from '@/services/apiClient'
 import { chartPoints, observations, weeklySummary } from '@/services/healthAnalytics'
+import { useAuth } from '@/providers/auth-context'
 import { useTheme } from '@/providers/theme-context'
 import type { Entry } from '@/types/health'
 
-const today = new Date()
-const hello = today.getHours() < 12 ? 'Good morning' : today.getHours() < 17 ? 'Good afternoon' : 'Good evening'
 function ThemeControl() {
   const { preference, setPreference } = useTheme()
-  return <div className="theme-control"><Sun size={16}/><select aria-label="Theme preference" value={preference} onChange={event => setPreference(event.target.value as 'light' | 'dark' | 'system')}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select><Moon size={15}/></div>
+  return (
+    <div className="theme-control">
+      <Sun size={16} />
+      <select
+        aria-label="Theme preference"
+        value={preference}
+        onChange={event => setPreference(event.target.value as 'light' | 'dark' | 'system')}
+      >
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="system">System</option>
+      </select>
+      <Moon size={15} />
+    </div>
+  )
 }
+
 function TrendChart({ entries }: { entries: Entry[] }) {
   const [period, setPeriod] = useState<7 | 30>(7)
   const points = chartPoints(entries, period)
   const reduceMotion = useReducedMotion()
   const recorded = points.filter(point => point.pain !== null)
-  const average = recorded.length ? (recorded.reduce((total, point) => total + (point.pain ?? 0), 0) / recorded.length).toFixed(1) : null
-  return <GlassCard className="trend-card" id="symptoms"><div className="card-top"><div><p className="eyebrow">SYMPTOM HISTORY</p><h2>Symptom trends</h2></div><div className="period-tabs" role="group" aria-label="Chart period"><button aria-pressed={period === 7} onClick={() => setPeriod(7)}>7 days</button><button aria-pressed={period === 30} onClick={() => setPeriod(30)}>30 days</button></div></div><p className="chart-intro">Pelvic pain · recorded entries only</p><div className="chart-wrap" role="img" aria-label={`Pain trend over ${period} days. ${recorded.length} recorded days. ${average ? `Average ${average} out of ten.` : 'No pain values recorded.'}`}><ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}><defs><linearGradient id="painFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--rose)" stopOpacity={0.26}/><stop offset="100%" stopColor="var(--rose)" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 6"/><XAxis dataKey="label" tick={{ fill: 'var(--muted-text)', fontSize: 11 }} axisLine={false} tickLine={false} interval={period === 7 ? 0 : 5}/><YAxis domain={[0,10]} ticks={[0,2,4,6,8,10]} tick={{ fill: 'var(--muted-text)', fontSize: 11 }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ background: 'var(--solid-card)', border: '1px solid var(--soft-border)', borderRadius: 12, color: 'var(--ink)' }} formatter={(value) => [`${value}/10`, 'Pain']} labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ''}/><Area isAnimationActive={!reduceMotion} type="linear" dataKey="pain" connectNulls={false} stroke="var(--rose)" strokeWidth={2.6} fill="url(#painFill)" dot={{ r: 3, fill: 'var(--rose)', strokeWidth: 0 }} activeDot={{ r: 5 }}/></AreaChart></ResponsiveContainer></div><div className="chart-footer"><span><span className="legend-dot"/> Recorded pain</span><span>{recorded.length} of {period} days with pain values{average ? ` · Avg ${average}/10` : ''}</span></div></GlassCard>
+  const average = recorded.length
+    ? (recorded.reduce((total, point) => total + (point.pain ?? 0), 0) / recorded.length).toFixed(1)
+    : null
+
+  return (
+    <GlassCard className="trend-card" id="symptoms">
+      <div className="card-top">
+        <div>
+          <p className="eyebrow">SYMPTOM HISTORY</p>
+          <h2>Symptom trends</h2>
+        </div>
+        <div className="period-tabs" role="group" aria-label="Chart period">
+          <button aria-pressed={period === 7} onClick={() => setPeriod(7)}>7 days</button>
+          <button aria-pressed={period === 30} onClick={() => setPeriod(30)}>30 days</button>
+        </div>
+      </div>
+      <p className="chart-intro">Pelvic pain · recorded entries only</p>
+      <div
+        className="chart-wrap"
+        role="img"
+        aria-label={`Pain trend over ${period} days. ${recorded.length} recorded days. ${average ? `Average ${average} out of ten.` : 'No pain values recorded.'}`}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={points} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+            <defs>
+              <linearGradient id="painFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--rose)" stopOpacity={0.26} />
+                <stop offset="100%" stopColor="var(--rose)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 6" />
+            <XAxis dataKey="label" tick={{ fill: 'var(--muted-text)', fontSize: 11 }} axisLine={false} tickLine={false} interval={period === 7 ? 0 : 5} />
+            <YAxis domain={[0, 10]} ticks={[0, 2, 4, 6, 8, 10]} tick={{ fill: 'var(--muted-text)', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <Tooltip
+              contentStyle={{ background: 'var(--solid-card)', border: '1px solid var(--soft-border)', borderRadius: 12, color: 'var(--ink)' }}
+              formatter={(value) => [`${value}/10`, 'Pain']}
+              labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ''}
+            />
+            <Area
+              isAnimationActive={!reduceMotion}
+              type="linear"
+              dataKey="pain"
+              connectNulls={false}
+              stroke="var(--rose)"
+              strokeWidth={2.6}
+              fill="url(#painFill)"
+              dot={{ r: 3, fill: 'var(--rose)', strokeWidth: 0 }}
+              activeDot={{ r: 5 }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="chart-footer">
+        <span><span className="legend-dot" /> Recorded pain</span>
+        <span>
+          {recorded.length} of {period} days with pain values
+          {average ? ` · Avg ${average}/10` : ''}
+        </span>
+      </div>
+    </GlassCard>
+  )
 }
+
 export function Dashboard() {
-  const [entries, setEntries] = useState(initialEntries)
+  const { user, signOut } = useAuth()
+  const [profile, setProfile] = useState<ProfileDto | null>(null)
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [cycles, setCycles] = useState<CycleDto[]>([])
+  const [wearables, setWearables] = useState<WearableDailyDto[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
   const [checkOpen, setCheckOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const [cycleDateInput, setCycleDateInput] = useState('')
+  const [cycleSaving, setCycleSaving] = useState(false)
+  const [cycleMessage, setCycleMessage] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+
   const checkTriggerRef = useRef<HTMLButtonElement>(null)
   const reduced = useReducedMotion()
-  const current = entries.find(entry => entry.date === dateKey(today))
-  const latestPain = entries.slice().sort((a,b) => b.date.localeCompare(a.date)).find(entry => entry.pain !== null)
+
+  const today = new Date()
+  const todayStr = localDateKey(today)
+  const hello = today.getHours() < 12 ? 'Good morning' : today.getHours() < 17 ? 'Good afternoon' : 'Good evening'
+
+  const [reloadTick, setReloadTick] = useState(0)
+  const loadAll = useCallback(() => {
+    setLoading(true)
+    setLoadError(null)
+    setReloadTick(t => t + 1)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const fromStr = localDateKey(subDays(new Date(), 30))
+    const toStr = localDateKey(new Date())
+    Promise.all([
+      apiClient.getProfile().catch(() => null),
+      apiClient.getDailyLogs({ from: fromStr, to: toStr, limit: 31 }),
+      apiClient.getCycles(12),
+      apiClient.getWearables({ from: localDateKey(subDays(new Date(), 1)), to: toStr, limit: 10 }),
+    ])
+      .then(([profileRes, logsRes, cyclesRes, wearablesRes]) => {
+        if (!active) return
+        setProfile(profileRes)
+        setEntries(logsRes.map(dailyLogDtoToEntry))
+        setCycles(cyclesRes)
+        setWearables(wearablesRes)
+        setLoadError(null)
+      })
+      .catch(err => {
+        if (!active) return
+        setLoadError(err instanceof Error ? err.message : 'Unable to load your health records.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reloadTick])
+
+  const handleSignOut = () => {
+    setProfile(null)
+    setEntries([])
+    setCycles([])
+    setWearables([])
+    void signOut().catch(() => {})
+  }
+
+  const save = async (entry: Entry) => {
+    const updated = await apiClient.upsertDailyLog(entry.date, entry)
+    const mapped = dailyLogDtoToEntry(updated)
+    setEntries(previous => [...previous.filter(item => item.date !== mapped.date), mapped])
+    setSaved(true)
+    window.setTimeout(() => setSaved(false), 3500)
+  }
+
+  const handleRecordCycle = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!cycleDateInput) return
+    setCycleSaving(true)
+    setCycleMessage(null)
+    try {
+      const created = await apiClient.createCycle({ start_date: cycleDateInput })
+      setCycles(prev => [created, ...prev.filter(c => c.id !== created.id)].sort((a, b) => b.start_date.localeCompare(a.start_date)))
+      setCycleDateInput('')
+      setCycleMessage('Cycle start saved.')
+    } catch (err) {
+      setCycleMessage(err instanceof Error ? err.message : 'Could not save cycle start.')
+    } finally {
+      setCycleSaving(false)
+    }
+  }
+
+  const closeCheckIn = () => {
+    setCheckOpen(false)
+    requestAnimationFrame(() => checkTriggerRef.current?.focus())
+  }
+
+  const displayName =
+    profile?.display_name ||
+    (typeof user?.user_metadata?.preferred_name === 'string' ? user.user_metadata.preferred_name : '') ||
+    'there'
+  const avatarLetter = (displayName[0] || 'E').toUpperCase()
+
+  const current = entries.find(entry => entry.date === todayStr)
+  const latestPain = entries.slice().sort((a, b) => b.date.localeCompare(a.date)).find(entry => entry.pain !== null)
   const week = weeklySummary(entries)
-  const dayOfCycle = Math.round((today.getTime() - new Date(`${fictionalCycleStart}T12:00:00`).getTime()) / 86400000) + 1
-  const bleedingDays = entries.filter(entry => entry.date >= fictionalCycleStart && entry.bleeding !== null && entry.bleeding !== 'None').length
-  const save = (entry: Entry) => { setEntries(previous => [...previous.filter(item => item.date !== entry.date), entry]); setSaved(true); window.setTimeout(() => setSaved(false), 3500) }
-  const closeCheckIn = () => { setCheckOpen(false); requestAnimationFrame(() => checkTriggerRef.current?.focus()) }
-  return <div className="dashboard-shell"><div className="ambient" aria-hidden="true"/><a className="skip-link" href="#main">Skip to main content</a><div className="dashboard-layout"><Navigation/><main id="main" className="main-content"><header className="dashboard-header"><div><div className="breadcrumb">My health <ChevronRight size={13}/> <strong>Overview</strong></div><h1>{hello}, Anaya<span className="rose-dot">.</span></h1><p>Here's your health at a glance.</p></div><div className="header-tools"><div className="date-chip"><CalendarDays size={16}/>{format(today, 'EEEE, d MMMM')}</div><ThemeControl/><div className="avatar" aria-label="Fictional profile: Anaya">A</div></div></header>
-  <motion.div className="dashboard-grid" initial={reduced ? false : { opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5 }}>
-    <section className="check-hero" aria-labelledby="check-hero-title"><div className="hero-lines" aria-hidden="true"/><div className="hero-content"><div className="hero-kicker"><span className="hero-sun">✳</span> TODAY’S CHECK-IN</div><h2 id="check-hero-title">How are you feeling<br/>today?</h2><p>A minute to record your symptoms.</p><button ref={checkTriggerRef} className="hero-button" onClick={() => setCheckOpen(true)}>{current ? 'Edit today’s entry' : 'Start check-in'}<ArrowRight size={18}/></button><div className="hero-status"><span className={`status-dot ${current ? 'done' : ''}`}/>{current ? 'Today’s check-in saved' : 'No check-in recorded today'}</div></div><svg className="hero-botanical" aria-hidden="true" viewBox="0 0 220 250" fill="none"><path d="M106 252C118 214 120 174 111 139C104 108 99 69 121 18"/><path d="M113 163C79 150 54 129 31 89M116 196C147 181 166 158 183 128"/><path d="M104 114C68 104 50 77 54 46C87 49 106 73 104 114ZM119 89C145 74 160 45 157 17C129 23 113 46 119 89ZM91 148C55 153 24 134 12 104C45 97 77 115 91 148ZM132 184C163 180 192 154 200 125C168 126 144 145 132 184Z"/></svg></section>
-    <GlassCard className="cycle-card" id="cycle"><div className="card-top"><div><p className="eyebrow">YOUR CYCLE</p><h2>Cycle overview</h2></div><span className="small-icon"><CalendarDays size={17}/></span></div><div className="cycle-middle"><div className="cycle-ring" style={{ background: `conic-gradient(var(--rose) 0 ${bleedingDays / 30 * 100}%, var(--jade) ${bleedingDays / 30 * 100}% ${Math.min(100, dayOfCycle / 30 * 100)}%, var(--soft-border) ${Math.min(100, dayOfCycle / 30 * 100)}%)` }} role="img" aria-label={`Day ${dayOfCycle} since the recorded cycle start`}><div className="cycle-inner"><span>DAY</span><strong>{dayOfCycle}</strong><span>since start</span></div></div><div className="cycle-side"><div><span className="cycle-dot rose"/> <strong>{bleedingDays} days</strong><small>recorded bleeding<br/>this cycle</small></div><div><span className="cycle-dot green"/> <strong>Day {dayOfCycle}</strong><small>elapsed cycle time</small></div></div></div><div className="cycle-note"><Clock3 size={15}/><span>Next period estimate unavailable · more cycle history needed</span></div></GlassCard>
-    <div className="metric-row" id="metrics"><GlassCard className="metric-card"><div className="metric-head"><span className="metric-icon rose-bg"><Heart size={19}/></span><span>Latest entry</span></div><p>Pelvic pain</p><div className="metric-value">{latestPain?.pain ?? '—'}<small>{latestPain ? '/10' : ''}</small></div><div className="metric-foot">{latestPain ? `Recorded ${latestPain.date === dateKey(today) ? 'today' : format(new Date(`${latestPain.date}T12:00:00`), 'd MMM')}` : 'No pain value recorded'}</div></GlassCard><GlassCard className="metric-card"><div className="metric-head"><span className="metric-icon lavender-bg"><Bed size={19}/></span><span>Demo wearable</span></div><p>Sleep</p><div className="metric-value">7<small>h</small> 24<small>m</small></div><div className="metric-foot">Fictional wearable sample · last night</div></GlassCard><GlassCard className="metric-card"><div className="metric-head"><span className="metric-icon sage-bg"><HeartPulse size={19}/></span><span>Demo wearable</span></div><p>Resting heart rate</p><div className="metric-value">72 <small>bpm</small></div><div className="metric-foot">Fictional wearable sample · today</div></GlassCard></div>
-    <TrendChart entries={entries}/><div className="right-stack"><GlassCard className="weekly-card"><div className="card-top"><div><p className="eyebrow">CHECK-IN RHYTHM</p><h2>Weekly tracking</h2></div><span className="week-count">{week.count}/7</span></div><div className="week-days">{week.days.map(day => { const logged = entries.some(entry => entry.date === dateKey(day)); const isToday = dateKey(day) === dateKey(today); return <div className={`week-day ${isToday ? 'today' : ''}`} key={dateKey(day)}><span>{format(day, 'EEE')}</span><div className={logged ? 'logged' : ''} title={logged ? 'Check-in logged' : 'No check-in recorded'}>{logged ? <Check size={14}/> : format(day, 'd')}</div></div> })}</div><p>{week.count} check-ins recorded this week. Blank days have no entry.</p></GlassCard><GlassCard className="observations-card"><div className="card-top"><div><p className="eyebrow">RECORDED PATTERNS</p><h2>Observations</h2></div><span className="small-icon"><Activity size={17}/></span></div><ul>{observations(entries).map(line => <li key={line}><span className="observation-mark"/>{line}</li>)}</ul></GlassCard></div>
-    <GlassCard className="report-card" id="reports"><div className="report-art"><FileText size={28} strokeWidth={1.4}/><span/></div><div><p className="eyebrow">FOR YOUR NEXT CONVERSATION</p><h2>Your health summary</h2><p>Take your history to your next appointment.</p></div><button className="report-button" onClick={() => setReportOpen(true)}>Preview report <ArrowRight size={17}/></button></GlassCard>
-  </motion.div><footer className="dashboard-footer"><span>EndoSense AI · Development demo</span><span>For monitoring only. This is not a diagnosis or medical advice.</span></footer></main></div>{saved && <div className="save-toast" role="status"><Check size={18}/> Today’s entry saved for this session</div>}{checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current}/>}<ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} entries={entries} cycleDay={dayOfCycle} bleedingDays={bleedingDays}/></div>
+
+  const latestCycle = cycles[0] ?? null
+  const dayOfCycle = latestCycle
+    ? Math.max(1, Math.round((today.getTime() - new Date(`${latestCycle.start_date}T12:00:00`).getTime()) / 86400000) + 1)
+    : null
+  const bleedingDays = latestCycle
+    ? entries.filter(entry => entry.date >= latestCycle.start_date && entry.bleeding !== null && entry.bleeding !== 'None').length
+    : 0
+
+  const latestSleep = wearables.find(w => w.sleep_minutes !== null) ?? null
+  const latestHr = wearables.find(w => w.resting_hr_bpm !== null) ?? null
+
+  const showAssessmentNote = profile?.goal_preference === 'assessment' || profile?.goal_preference === 'both'
+
+  return (
+    <div className="dashboard-shell">
+      <div className="ambient" aria-hidden="true" />
+      <a className="skip-link" href="#main">Skip to main content</a>
+      <div className="dashboard-layout">
+        <Navigation onSignOut={handleSignOut} />
+        <main id="main" className="main-content">
+          <header className="dashboard-header">
+            <div>
+              <div className="breadcrumb">
+                My health <ChevronRight size={13} /> <strong>Overview</strong>
+                {profile?.goal_preference && (
+                  <>
+                    {' '}· <span>{GOAL_LABELS[profile.goal_preference]}</span>
+                  </>
+                )}
+              </div>
+              <h1>{hello}, {displayName}<span className="rose-dot">.</span></h1>
+              <p>Here&apos;s your health at a glance.</p>
+            </div>
+            <div className="header-tools">
+              <div className="date-chip"><CalendarDays size={16} />{format(today, 'EEEE, d MMMM')}</div>
+              <ThemeControl />
+              <div className="avatar" aria-label={`Profile: ${displayName}`}>{avatarLetter}</div>
+            </div>
+          </header>
+
+          {loading ? (
+            <GlassCard>
+              <p role="status">Loading your saved records…</p>
+            </GlassCard>
+          ) : loadError ? (
+            <GlassCard>
+              <p role="alert">{loadError}</p>
+              <button className="primary-button" onClick={() => void loadAll()}>Retry</button>
+            </GlassCard>
+          ) : (
+            <motion.div
+              className="dashboard-grid"
+              initial={reduced ? false : { opacity: 0, y: 9 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <section className="check-hero" aria-labelledby="check-hero-title">
+                <div className="hero-lines" aria-hidden="true" />
+                <div className="hero-content">
+                  <div className="hero-kicker"><span className="hero-sun">✳</span> TODAY’S CHECK-IN</div>
+                  <h2 id="check-hero-title">How are you feeling<br />today?</h2>
+                  <p>A minute to record your symptoms.</p>
+                  <button ref={checkTriggerRef} className="hero-button" onClick={() => setCheckOpen(true)}>
+                    {current ? 'Edit today’s entry' : 'Start check-in'}
+                    <ArrowRight size={18} />
+                  </button>
+                  <div className="hero-status">
+                    <span className={`status-dot ${current ? 'done' : ''}`} />
+                    {current ? 'Today’s check-in saved' : 'No check-in recorded today'}
+                  </div>
+                </div>
+                <svg className="hero-botanical" aria-hidden="true" viewBox="0 0 220 250" fill="none">
+                  <path d="M106 252C118 214 120 174 111 139C104 108 99 69 121 18" />
+                  <path d="M113 163C79 150 54 129 31 89M116 196C147 181 166 158 183 128" />
+                  <path d="M104 114C68 104 50 77 54 46C87 49 106 73 104 114ZM119 89C145 74 160 45 157 17C129 23 113 46 119 89ZM91 148C55 153 24 134 12 104C45 97 77 115 91 148ZM132 184C163 180 192 154 200 125C168 126 144 145 132 184Z" />
+                </svg>
+              </section>
+
+              <GlassCard className="cycle-card" id="cycle">
+                <div className="card-top">
+                  <div>
+                    <p className="eyebrow">YOUR CYCLE</p>
+                    <h2>Cycle overview</h2>
+                  </div>
+                  <span className="small-icon"><CalendarDays size={17} /></span>
+                </div>
+                {dayOfCycle !== null && latestCycle ? (
+                  <div className="cycle-middle">
+                    <div
+                      className="cycle-ring"
+                      style={{
+                        background: `conic-gradient(var(--rose) 0 ${(bleedingDays / 30) * 100}%, var(--jade) ${(bleedingDays / 30) * 100}% ${Math.min(100, (dayOfCycle / 30) * 100)}%, var(--soft-border) ${Math.min(100, (dayOfCycle / 30) * 100)}%)`,
+                      }}
+                      role="img"
+                      aria-label={`Day ${dayOfCycle} since the recorded cycle start`}
+                    >
+                      <div className="cycle-inner"><span>DAY</span><strong>{dayOfCycle}</strong><span>since start</span></div>
+                    </div>
+                    <div className="cycle-side">
+                      <div><span className="cycle-dot rose" /> <strong>{bleedingDays} days</strong><small>recorded bleeding<br />since {latestCycle.start_date}</small></div>
+                      <div><span className="cycle-dot green" /> <strong>Day {dayOfCycle}</strong><small>elapsed cycle time</small></div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="chart-intro">No cycle start date recorded yet.</p>
+                )}
+                <form onSubmit={event => void handleRecordCycle(event)} className="flex flex-wrap items-center gap-2 mt-3">
+                  <input
+                    type="date"
+                    max={todayStr}
+                    aria-label="Log a cycle start date"
+                    value={cycleDateInput}
+                    onChange={e => setCycleDateInput(e.target.value)}
+                    className="h-9 px-3 rounded-lg border border-[var(--soft-border)] bg-[var(--surface)] text-xs text-[var(--ink)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={cycleSaving || !cycleDateInput}
+                    className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-[#173f35] text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    <Plus size={14} /> {cycleSaving ? 'Saving…' : 'Log start'}
+                  </button>
+                </form>
+                {cycleMessage && <p className="text-xs mt-1">{cycleMessage}</p>}
+                <div className="cycle-note"><Clock3 size={15} /><span>Next period estimate unavailable · more cycle history needed</span></div>
+              </GlassCard>
+
+              <div className="metric-row" id="metrics">
+                <GlassCard className="metric-card">
+                  <div className="metric-head"><span className="metric-icon rose-bg"><Heart size={19} /></span><span>Latest entry</span></div>
+                  <p>Pelvic pain</p>
+                  <div className="metric-value">{latestPain?.pain ?? '—'}<small>{latestPain ? '/10' : ''}</small></div>
+                  <div className="metric-foot">
+                    {latestPain
+                      ? `Recorded ${latestPain.date === todayStr ? 'today' : format(new Date(`${latestPain.date}T12:00:00`), 'd MMM')}`
+                      : 'No pain value recorded'}
+                  </div>
+                </GlassCard>
+
+                <GlassCard className="metric-card">
+                  <div className="metric-head"><span className="metric-icon lavender-bg"><Bed size={19} /></span><span>{latestSleep ? latestSleep.provider : 'Wearable'}</span></div>
+                  <p>Sleep</p>
+                  <div className="metric-value">
+                    {latestSleep && latestSleep.sleep_minutes !== null ? (
+                      <>
+                        {Math.floor(latestSleep.sleep_minutes / 60)}<small>h</small> {latestSleep.sleep_minutes % 60}<small>m</small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </div>
+                  <div className="metric-foot">
+                    {latestSleep ? `Imported ${latestSleep.log_date}` : 'No wearable connected'}
+                  </div>
+                </GlassCard>
+
+                <GlassCard className="metric-card">
+                  <div className="metric-head"><span className="metric-icon sage-bg"><HeartPulse size={19} /></span><span>{latestHr ? latestHr.provider : 'Wearable'}</span></div>
+                  <p>Resting heart rate</p>
+                  <div className="metric-value">
+                    {latestHr && latestHr.resting_hr_bpm !== null ? (
+                      <>
+                        {latestHr.resting_hr_bpm} <small>bpm</small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </div>
+                  <div className="metric-foot">
+                    {latestHr ? `Imported ${latestHr.log_date}` : 'No wearable connected'}
+                  </div>
+                </GlassCard>
+              </div>
+
+              <TrendChart entries={entries} />
+
+              <div className="right-stack">
+                <GlassCard className="weekly-card">
+                  <div className="card-top">
+                    <div>
+                      <p className="eyebrow">CHECK-IN RHYTHM</p>
+                      <h2>Weekly tracking</h2>
+                    </div>
+                    <span className="week-count">{week.count}/7</span>
+                  </div>
+                  <div className="week-days">
+                    {week.days.map(day => {
+                      const logged = entries.some(entry => entry.date === localDateKey(day))
+                      const isToday = localDateKey(day) === todayStr
+                      return (
+                        <div className={`week-day ${isToday ? 'today' : ''}`} key={localDateKey(day)}>
+                          <span>{format(day, 'EEE')}</span>
+                          <div className={logged ? 'logged' : ''} title={logged ? 'Check-in logged' : 'No check-in recorded'}>
+                            {logged ? <Check size={14} /> : format(day, 'd')}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <p>{week.count} check-ins recorded this week. Blank days have no entry.</p>
+                </GlassCard>
+
+                <GlassCard className="observations-card">
+                  <div className="card-top">
+                    <div>
+                      <p className="eyebrow">RECORDED PATTERNS</p>
+                      <h2>Observations</h2>
+                    </div>
+                    <span className="small-icon"><Activity size={17} /></span>
+                  </div>
+                  <ul>
+                    {observations(entries).map(line => (
+                      <li key={line}><span className="observation-mark" />{line}</li>
+                    ))}
+                  </ul>
+                </GlassCard>
+              </div>
+
+              {showAssessmentNote && (
+                <GlassCard className="report-card">
+                  <div className="report-art"><Sparkles size={26} strokeWidth={1.5} /><span /></div>
+                  <div>
+                    <p className="eyebrow">SYMPTOM ASSESSMENT</p>
+                    <h2>Assessment pending ML validation</h2>
+                    <p>Descriptive tracking is active now. Research classification is intentionally disabled until dataset &amp; clinical validation are approved.</p>
+                  </div>
+                </GlassCard>
+              )}
+
+              <GlassCard className="report-card" id="reports">
+                <div className="report-art"><FileText size={28} strokeWidth={1.4} /><span /></div>
+                <div>
+                  <p className="eyebrow">FOR YOUR NEXT CONVERSATION</p>
+                  <h2>Your health summary</h2>
+                  <p>Take your saved history to your next appointment.</p>
+                </div>
+                <button className="report-button" onClick={() => setReportOpen(true)}>
+                  Preview report <ArrowRight size={17} />
+                </button>
+              </GlassCard>
+            </motion.div>
+          )}
+
+          <footer className="dashboard-footer">
+            <span>EndoSense AI · Authenticated account</span>
+            <span>For monitoring only. This is not a diagnosis or medical advice.</span>
+          </footer>
+        </main>
+      </div>
+      {saved && <div className="save-toast" role="status"><Check size={18} /> Today’s entry saved to your account</div>}
+      {checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current} />}
+      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} entries={entries} cycleDay={dayOfCycle} bleedingDays={bleedingDays} />
+    </div>
+  )
 }
