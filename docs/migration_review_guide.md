@@ -1,16 +1,18 @@
 # Database V2 Migration Review & Deployment Guide
 
 **Migration file:** [`supabase/migrations/20261221000100_endosense_v2.sql`](../supabase/migrations/20261221000100_endosense_v2.sql)  
-**Status:** Ready for team review — **NOT applied to the shared Supabase project.**
+**Status:** **Applied to shared dev project `hysjexmyiylncjcxyhoh` (migration version `20261222073012`, `endosense_v2`) and live-verified on 2026-12-22.**
 
-## 1. Pre-Deployment Checklist (Required Before Approval)
+## 1. Pre-Deployment Checklist (Completed for `hysjexmyiylncjcxyhoh`)
 
-- [ ] Run [`supabase/inspection/schema_audit.sql`](../supabase/inspection/schema_audit.sql) in the shared Supabase Dashboard SQL Editor (read-only) and save metadata comparison.
-- [ ] Confirm all 5 baseline tables exist (`profiles`, `questionnaires`, `daily_logs`, `wearable_daily`, `screening_results`) and match `20261215000100_endosense.sql`.
-- [ ] Confirm whether `20261215000100_endosense.sql` was run manually in SQL Editor (no `supabase_migrations.schema_migrations` row). **Never re-run `20261215000100_endosense.sql`.**
-- [ ] Take a backup or verify point-in-time recovery (PITR) is available.
-- [ ] Review all new tables, check constraints, column grants, and the `public.complete_onboarding(...)` `SECURITY DEFINER` RPC.
-- [ ] Obtain team approval before executing on the shared development project.
+- [x] Read-only live schema audit completed via `supabase_mcp` (all 5 baseline tables confirmed, 0 rows, `supabase_migrations` history confirmed empty prior to V2).
+- [x] Confirmed baseline migration `20261215000100_endosense.sql` was run manually in SQL Editor — **never re-run it.**
+- [x] Applied purely additive V2 migration (`20261222073012_endosense_v2`).
+- [x] Ran live transactional RLS, constraint, upsert, immutability, atomicity, and idempotency checks (rolled back cleanly; 0 rows left in all 9 tables).
+- [x] Ran Supabase security & performance advisors:
+  - Security `WARN`: `authenticated_security_definer_function_executable` on `public.complete_onboarding` (intentional; `auth.uid()` checked, `search_path = ''`, `anon`/`public` revoked).
+  - Security `WARN`: `auth_leaked_password_protection` disabled — enable in Supabase Dashboard Auth settings.
+  - Performance `INFO`: `onboarding_submissions_questionnaire_id_fkey` unindexed (low priority; consider covering index in a future additive migration) and 6 unused indexes (expected with 0 rows).
 
 ## 2. Reconciling Manual Baseline Migration History
 

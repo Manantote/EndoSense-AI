@@ -1,19 +1,29 @@
 # Database Inspection Report — EndoSense AI
 
-**Inspection date:** 2026-12-21  
-**Live shared Supabase status:** **PENDING — authorized connection not available in this environment.**  
-**Local baseline schema status:** Verified directly against `supabase/migrations/20261215000100_endosense.sql` and tested in isolated local PostgreSQL 18.4.
+**Inspection date:** 2026-12-22 (live inspection via `supabase_mcp`)  
+**Live shared Supabase status:** **COMPLETED (read-only)** — connected to **EndoSense AI** (`hysjexmyiylncjcxyhoh`, region `eu-west-1`, PostgreSQL `17.12.0.002`, `ACTIVE_HEALTHY`).  
+**Local baseline schema status:** Matched directly against `supabase/migrations/20261215000100_endosense.sql`. **V2 migration has NOT been applied yet.**
 
-## 1. Connection Discovery Summary
+## 1. Live Project & Connection Summary
 
-| Discovery Method | Available? | Finding |
-| --- | --- | --- |
-| Supabase MCP server | No | Not installed/connected in this session (`antigravity-plugins-partners/plugin/supabase` is available in Marketplace). |
-| Supabase CLI (`supabase`) | No | Not installed on PATH. |
-| Linked project (`supabase/.temp`) | No | Directory not present in repository. |
-| Environment variables (`SUPABASE_*`, `DATABASE_URL`, `PG*`) | No | None configured in session environment. |
-| Docker Desktop | No | Not installed; cannot run `supabase start` locally. |
-| Local PostgreSQL 18.4 | **Yes** | Installed at `C:\Program Files\PostgreSQL\18\bin\` (`initdb`, `pg_ctl`, `psql`). Used for isolated disposable local migration & RLS verification. |
+| Property | Live Finding |
+| --- | --- |
+| Project Name / Ref | `EndoSense AI` / `hysjexmyiylncjcxyhoh` |
+| API URL | `https://hysjexmyiylncjcxyhoh.supabase.co` |
+| Region / Status | `eu-west-1` / `ACTIVE_HEALTHY` |
+| PostgreSQL Engine | `17.12.0.002` (engine `17`, GA) |
+| Migration History (`supabase_migrations`) | **Empty (`[]`)** — `20261215000100_endosense.sql` was run manually in SQL Editor. **Do NOT re-run it.** |
+| Public Tables / Row Counts | 5 baseline tables, RLS enabled on all 5, **`0` rows** in each (`auth.users` count: `3`) |
+| Functions / Triggers in `public` | None yet |
+| Security Advisor | **WARN:** `auth_leaked_password_protection` disabled ([remediation](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)) |
+| Performance Advisor | `INFO`: `questionnaires_history` and `screening_results_history` unused (expected with 0 rows) |
+
+### Live vs. Baseline Migration Differences Caught
+
+1. **RLS policy names:** Live DB uses `insert_own` / `update_own` on `profiles`, `questionnaires`, and `daily_logs`, whereas `20261215000100_endosense.sql` uses `add_own` / `edit_own`. V2's `drop policy if exists delete_own on public.questionnaires;` matches the live policy name cleanly.
+2. **`service_role` table grants:** Currently `service_role` has only `REFERENCES, TRIGGER, TRUNCATE` on `profiles`, `questionnaires`, and `daily_logs` (full CRUD is granted on `wearable_daily` and `screening_results`). V2 explicitly grants `select, insert, update, delete` to `service_role` on all mutable tables.
+3. **`anon` grants:** Zero grants on all 5 `public` tables.
+4. **Column/constraint parity:** All columns, types, defaults, PKs, FKs (`ON DELETE CASCADE`), unique keys, and check constraints match `20261215000100_endosense.sql`. The exact baseline issues targeted by V2 remain live (`daily_logs.pelvic_pain` `NOT NULL`, `screening_results.score` `NOT NULL`, `questionnaires` `DELETE` granted to `authenticated`, missing V2 tables/RPC).
 
 ## 2. How to Run the Live Read-Only Inspection
 

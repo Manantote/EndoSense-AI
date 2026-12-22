@@ -50,7 +50,15 @@
 
 **Summary:** `NOTICE: ALL SQL RLS, CONSTRAINT, ATOMICITY, AND IDEMPOTENCY REGRESSION TESTS PASSED` (exit code `0`).
 
+## Live Shared Supabase Verification (`hysjexmyiylncjcxyhoh`, 2026-12-22)
+
+- **Applied migration:** `20261222073012` (`endosense_v2`) on PostgreSQL `17.12.0.002` (`eu-west-1`).
+- **Live transactional RLS & upsert test:** Ran inside `BEGIN; ... ROLLBACK;` with two fictional users (`rls-test-a@example.com`, `rls-test-b@example.com`) and simulated JWT claims (`role=anon` / `role=authenticated` + `request.jwt.claims`):
+  - Result: **`ALL_LIVE_SUPABASE_RLS_AND_UPSERT_CHECKS_PASSED`**
+  - Verified: `anon` blocked (`42501`) on all 9 tables and `complete_onboarding`; `ON CONFLICT` upserts omitting `user_id` succeed on `profiles`, `onboarding_drafts`, and `daily_logs`; protected `profiles.onboarding_status` update blocked (`42501`); forged `user_id` insert blocked (`42501`); `pelvic_pain` `NULL` vs `0` preserved; unmapped `'Medium'` rejected (`23514`); atomic `complete_onboarding` deletes draft, replays identically (`replayed=true`), and rejects conflicting hash (`23505`); `questionnaires` & `consent_records` immutability enforced (`42501`); append-only consent withdrawal works; Patient B sees 0 rows and affects 0 rows across all 9 tables; client writes to `wearable_daily` and `screening_results` blocked (`42501`).
+  - **Post-rollback check:** `auth.users = 3`, **`0` rows** in all 9 `public` tables.
+
 ## Remaining Verification Pending
 
-- Real Supabase Auth end-to-end test using two confirmed fictional `@example.com` accounts in a disposable/dev Supabase project (with real GoTrue JWTs and PostgREST HTTP requests).
-- Live read-only schema audit on the shared **EndoSense AI** Supabase project via [`supabase/inspection/schema_audit.sql`](../supabase/inspection/schema_audit.sql).
+- End-to-end HTTP test via FastAPI + live GoTrue JWTs using two confirmed fictional `@example.com` accounts (ready to run via [`backend/scripts/verify_live_supabase.py`](../backend/scripts/verify_live_supabase.py) once account emails/passwords are supplied via local environment variables).
+- Enable **Leaked Password Protection** in Supabase Auth settings (flagged by security advisor).

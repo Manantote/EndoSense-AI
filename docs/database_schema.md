@@ -1,6 +1,6 @@
 # Database Schema — EndoSense AI (V2)
 
-**Status:** V2 additive migration implemented and verified in isolated local PostgreSQL 18.4 ([`supabase/migrations/20261221000100_endosense_v2.sql`](../supabase/migrations/20261221000100_endosense_v2.sql)), built on top of baseline [`20261215000100_endosense.sql`](../supabase/migrations/20261215000100_endosense.sql). **Not yet applied to the shared hosted Supabase project** pending team review and live metadata check.
+**Status:** V2 additive migration **applied and live-verified** on shared development Supabase project **EndoSense AI** (`hysjexmyiylncjcxyhoh`, `eu-west-1`, PostgreSQL `17.12`, migration version `20261222073012` / [`supabase/migrations/20261221000100_endosense_v2.sql`](../supabase/migrations/20261221000100_endosense_v2.sql)), built on top of baseline [`20261215000100_endosense.sql`](../supabase/migrations/20261215000100_endosense.sql).
 
 All patient-owned tables reference `auth.users(id) on delete cascade`, enable Row Level Security (RLS), revoke broad privileges, grant explicit least-privilege column permissions, and enforce owner isolation via `(select auth.uid())`.
 
