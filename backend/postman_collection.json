@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "EndoSense AI API v1 (Fictional Dev Collection)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Variables-only API testing collection using fictional data. Never store real tokens or secrets in this file."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1" },
+    { "key": "accessToken", "value": "REPLACE_WITH_LOCAL_TEST_JWT" },
+    { "key": "logDate", "value": "2026-12-20" },
+    { "key": "idempotencyKey", "value": "onb-fictional-0001" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Get Me",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/me"
+      }
+    },
+    {
+      "name": "Save Onboarding Draft",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"step\": \"menstrual\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12 },\n  \"skipped_question_ids\": [\"weight_kg\"],\n  \"goal_preference\": \"Track and Assess\"\n}"
+        },
+        "url": "{{baseUrl}}/patient/onboarding"
+      }
+    },
+    {
+      "name": "Complete Onboarding (Atomic + Idempotent)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idempotency_key\": \"{{idempotencyKey}}\",\n  \"display_name\": \"Anaya Fictional\",\n  \"age_years\": 25,\n  \"height_cm\": 161,\n  \"weight_kg\": 56,\n  \"timezone\": \"Asia/Kolkata\",\n  \"goal_preference\": \"both\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12, \"cycle_regularity\": \"regular\" },\n  \"skipped_question_ids\": [],\n  \"terms_privacy_accepted\": true,\n  \"terms_policy_version\": \"v1\",\n  \"research_consent_decision\": \"declined\",\n  \"research_policy_version\": \"v1\",\n  \"last_period_start_date\": \"2026-12-05\",\n  \"usual_flow\": \"Medium\"\n}"
+        },
+        "url": "{{baseUrl}}/patient/onboarding/complete"
+      }
+    },
+    {
+      "name": "Get Patient Profile",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/patient/profile"
+      }
+    },
+    {
+      "name": "Upsert Daily Log (Skipped Pain)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pelvic_pain\": null,\n  \"bleeding\": \"Medium\",\n  \"fatigue_level\": \"Mild\",\n  \"symptoms\": [\"Cramps\", \"Bloating\"],\n  \"daily_impact\": \"A little\",\n  \"medication_taken\": \"Prefer not to answer\"\n}"
+        },
+        "url": "{{baseUrl}}/patient/daily-logs/{{logDate}}"
+      }
+    },
+    {
+      "name": "List Daily Logs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/patient/daily-logs?limit=30"
+      }
+    },
+    {
+      "name": "Create Menstrual Cycle",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start_date\": \"2026-11-07\",\n  \"end_date\": \"2026-11-11\",\n  \"flow\": \"Medium\",\n  \"source\": \"patient_reported\"\n}"
+        },
+        "url": "{{baseUrl}}/patient/cycles"
+      }
+    },
+    {
+      "name": "Append Consent Withdrawal",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purpose\": \"research\",\n  \"decision\": \"withdrawn\",\n  \"policy_version\": \"v1\",\n  \"capture_source\": \"settings\"\n}"
+        },
+        "url": "{{baseUrl}}/patient/consents"
+      }
+    }
+  ]
+}
