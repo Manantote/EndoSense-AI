@@ -31,3 +31,16 @@
 - Do not apply migrations during documentation work. Preserve existing migrations and prepare additive changes only after schema review.
 - Preserve the existing Botanical Glass dashboard and onboarding components when adding future functionality.
 - See `docs/patient_workflow.md`, `docs/database_schema.md`, `docs/api_contract.md`, `docs/questionnaire.md`, `docs/privacy_design.md`, `docs/frontend_design_system.md`, and `docs/development_roadmap.md`.
+
+## Botanical Liquid Glass Authentication
+
+For authentication design, follow this resource priority:
+
+1. Existing approved EndoSense Botanical Glass identity.
+2. User-provided visual and video references.
+3. Taste Skill when available.
+4. UI UX Pro Max when available.
+5. Kokonut UI registry and existing components.
+6. Motion, SVG and CSS.
+
+The next milestone is **Botanical Liquid Glass Authentication**. Use premium frosted-glass cards, emerald and sage ambient lighting, floating glossy spheres, a cinematic first-visit brand reveal, organic reversible liquid-wave transitions between login and signup, a submit button that contracts into a circular loader, and a checkmark only after confirmed authentication success. Follow with a glass-card flip, personalized welcome, restrained celebratory particles and a smooth transition into existing onboarding or dashboard. Support light, dark and system themes, responsive desktop and mobile layouts, Manrope and Inter typography, and accessible reduced-motion alternatives. Preserve existing dashboard and onboarding design. Third-party tools must not override this identity. Do not claim success animations before authentication confirms success.

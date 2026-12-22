@@ -1,10 +1,12 @@
-import { CalendarDays, Heart, Info, Pencil, User } from 'lucide-react'
+import { CalendarDays, Compass, Heart, Info, Pencil, ShieldCheck, User } from 'lucide-react'
 import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout'
+import { GOAL_LABELS, type CanonicalGoal } from '@/services/apiClient'
 import type { OnboardingData, OnboardingStepId } from '@/types/onboarding'
 
 interface ReviewStepProps {
   data: OnboardingData
   isSubmitting: boolean
+  submitError?: string | null
   onEditStep: (step: OnboardingStepId) => void
   onBack: () => void
   onSubmit: () => void
@@ -13,6 +15,7 @@ interface ReviewStepProps {
 export function ReviewStep({
   data,
   isSubmitting,
+  submitError,
   onEditStep,
   onBack,
   onSubmit,
@@ -31,12 +34,24 @@ export function ReviewStep({
         ? 'Not on any medication'
         : 'Not specified'
 
+  const goalText = data.goalPreference
+    ? GOAL_LABELS[data.goalPreference as CanonicalGoal]
+    : 'Not selected'
+
+  const researchText =
+    data.researchConsentDecision === 'granted'
+      ? 'Opted in (can withdraw anytime)'
+      : data.researchConsentDecision === 'declined'
+        ? 'Declined'
+        : 'Not opted in'
+
   return (
     <OnboardingLayout
-      stepIndex={5}
+      stepIndex={6}
+      totalSteps={7}
       onBack={onBack}
       onNext={onSubmit}
-      nextLabel="Submit"
+      nextLabel={submitError ? 'Retry submit' : 'Submit'}
       isSubmitting={isSubmitting}
       headerBadge={
         <div className="w-10 h-10 rounded-full bg-[#e3f0e6] border border-[#cbe0d0] text-[#173f35] grid place-items-center shadow-sm">
@@ -50,7 +65,7 @@ export function ReviewStep({
             Review your information
           </h1>
           <p className="text-sm text-[#536e61] dark:text-[var(--muted-text)] mt-1">
-            Please check your details before submitting.
+            Please check your details before saving securely to your account.
           </p>
         </div>
 
@@ -74,9 +89,9 @@ export function ReviewStep({
             </div>
             <div className="text-xs text-[#536e61] dark:text-[var(--muted-text)] space-y-1.5 pt-1">
               <p>Name: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.fullName || '—'}</strong></p>
-              <p>Age / DOB: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.ageOrDob || '—'}</strong></p>
-              <p>Height: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.heightCm ? `${data.heightCm} cm` : '—'}</strong></p>
-              <p>Weight: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.weightKg ? `${data.weightKg} kg` : '—'}</strong></p>
+              <p>Age / DOB: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.ageOrDob || 'Skipped'}</strong></p>
+              <p>Height: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.heightCm ? `${data.heightCm} cm` : 'Skipped'}</strong></p>
+              <p>Weight: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.weightKg ? `${data.weightKg} kg` : 'Skipped'}</strong></p>
             </div>
           </div>
 
@@ -110,7 +125,7 @@ export function ReviewStep({
           </div>
 
           {/* Menstrual History Card */}
-          <div className="sm:col-span-2 p-4 sm:p-5 rounded-2xl border border-[#dce7dd] bg-white/95 dark:bg-[var(--surface)] shadow-[0_4px_14px_rgba(23,63,53,0.035)] space-y-2.5">
+          <div className="p-4 sm:p-5 rounded-2xl border border-[#dce7dd] bg-white/95 dark:bg-[var(--surface)] shadow-[0_4px_14px_rgba(23,63,53,0.035)] space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-[#252b28] dark:text-[var(--ink)]">
                 <span className="w-7 h-7 rounded-lg bg-[#e3f0e6] text-[#357a64] grid place-items-center">
@@ -126,18 +141,51 @@ export function ReviewStep({
                 <Pencil className="w-3 h-3" /> Edit
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-[#536e61] dark:text-[var(--muted-text)] pt-1">
-              <p>First Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.firstPeriodAge ? `${data.firstPeriodAge} yrs` : '—'}</strong></p>
-              <p>Last Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.lastPeriodDate || '—'}</strong></p>
-              <p>Duration: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.periodDurationDays || '—'}</strong></p>
-              <p>Flow: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.flowLevel || '—'}</strong></p>
+            <div className="grid grid-cols-2 gap-2 text-xs text-[#536e61] dark:text-[var(--muted-text)] pt-1">
+              <p>First Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.firstPeriodAge ? `${data.firstPeriodAge} yrs` : 'Skipped'}</strong></p>
+              <p>Last Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.lastPeriodDate || 'Skipped'}</strong></p>
+              <p>Duration: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.periodDurationDays || 'Skipped'}</strong></p>
+              <p>Flow: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.flowLevel || 'Skipped'}</strong></p>
+            </div>
+          </div>
+
+          {/* Goal & Privacy Card */}
+          <div className="p-4 sm:p-5 rounded-2xl border border-[#dce7dd] bg-white/95 dark:bg-[var(--surface)] shadow-[0_4px_14px_rgba(23,63,53,0.035)] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#252b28] dark:text-[var(--ink)]">
+                <span className="w-7 h-7 rounded-lg bg-[#e3f0e6] text-[#173f35] grid place-items-center">
+                  <Compass className="w-3.5 h-3.5" />
+                </span>
+                <span>Goal &amp; Consent</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onEditStep('goals')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#eff6f1] text-xs font-semibold text-[#173f35] hover:bg-[#dceee2] transition-colors"
+              >
+                <Pencil className="w-3 h-3" /> Edit
+              </button>
+            </div>
+            <div className="text-xs text-[#536e61] dark:text-[var(--muted-text)] space-y-1.5 pt-1">
+              <p>Focus: <strong className="text-[#252b28] dark:text-[var(--ink)]">{goalText}</strong></p>
+              <p className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#357a64]" />
+                <span>Privacy agreement: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.termsPrivacyAccepted ? 'Accepted (v1)' : 'Required'}</strong></span>
+              </p>
+              <p>Research consent: <strong className="text-[#252b28] dark:text-[var(--ink)]">{researchText}</strong></p>
             </div>
           </div>
         </div>
 
+        {submitError && (
+          <div role="alert" className="p-3.5 rounded-xl border border-[#e6b3bc] bg-[#fdf2f4] text-xs text-[#8f2d42]">
+            {submitError}
+          </div>
+        )}
+
         <div className="flex items-center gap-2 text-xs text-[#536e61] dark:text-[var(--muted-text)]">
           <Info className="w-4 h-4 text-[#357a64] shrink-0" />
-          <span>You can edit any information if needed</span>
+          <span>Saved atomically to your encrypted account record. No health answers are stored in browser storage.</span>
         </div>
       </div>
     </OnboardingLayout>

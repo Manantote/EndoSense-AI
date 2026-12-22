@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { App } from '@/App'
+
+const authMock = vi.hoisted(() => ({
+  currentSession: null as unknown,
+  listener: undefined as ((event: string, session: unknown) => void) | undefined,
+  getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
+  signInWithPassword: vi.fn(),
+  signUp: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
+  resend: vi.fn(),
+  updateUser: vi.fn(),
+  signOut: vi.fn(),
+}))
+
+vi.mock('@/services/supabase', () => ({
+  supabase: { auth: authMock },
+  isSupabaseConfigured: true,
+}))
+
+const apiMock = vi.hoisted(() => ({
+  getMe: vi.fn(),
+  getProfile: vi.fn(),
+  getOnboardingDraft: vi.fn(),
+  saveOnboardingDraft: vi.fn(),
+  completeOnboarding: vi.fn(),
+  getDailyLogs: vi.fn(),
+  upsertDailyLog: vi.fn(),
+  getCycles: vi.fn(),
+  createCycle: vi.fn(),
+  getWearables: vi.fn(),
+}))
+
+vi.mock('@/services/apiClient', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/services/apiClient')>()
+  return {
+    ...actual,
+    apiClient: {
+      ...actual.apiClient,
+      ...apiMock,
+    },
+  }
+})
+
+function sessionFor(id = 'fictional-user') {
+  return { access_token: 'mock-access-token', token_type: 'bearer', expires_in: 3600, expires_at: Date.now() / 1000 + 3600, refresh_token: 'mock-refresh-token', user: { id, email: 'fictional@example.test', user_metadata: { preferred_name: 'Mira' } } }
+}
+
+function publishSession(session: unknown) {
+  authMock.currentSession = session
+  authMock.listener?.('SIGNED_IN', session)
+}
+
+describe('Supabase authentication flows', () => {
+  beforeEach(() => {
+    authMock.currentSession = null
+    authMock.listener = undefined
+    authMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
+    authMock.onAuthStateChange.mockImplementation((listener: (event: string, session: unknown) => void) => {
+      authMock.listener = listener
+      return { data: { subscription: { unsubscribe: vi.fn() } } }
+    })
+    authMock.signInWithPassword.mockReset()
+    authMock.signUp.mockReset()
+    authMock.resetPasswordForEmail.mockReset()
+    authMock.resend.mockReset()
+    authMock.updateUser.mockReset()
+    authMock.signOut.mockReset().mockImplementation(async () => { publishSession(null); return { error: null } })
+    apiMock.getMe.mockReset().mockResolvedValue({ user_id: 'fictional-user', email: 'fictional@example.test', role: 'authenticated', onboarding_status: 'not_started', onboarding_step: null, goal_preference: null, profile_exists: false })
+    apiMock.getOnboardingDraft.mockReset().mockResolvedValue({ exists: false, current_step: null, questionnaire_version: null, schema_version: null, answers: {}, skipped_question_ids: [], goal_preference: null, updated_at: null })
+    apiMock.saveOnboardingDraft.mockReset().mockResolvedValue({ exists: true, current_step: 'about', questionnaire_version: 'v1', schema_version: 'v1', answers: {}, skipped_question_ids: [], goal_preference: null, updated_at: null })
+    apiMock.getProfile.mockReset().mockResolvedValue({ user_id: 'fictional-user', display_name: 'Mira', date_of_birth: null, age_years: 25, height_cm: null, weight_kg: null, timezone: 'Asia/Kolkata', goal_preference: 'both', onboarding_status: 'completed', onboarding_step: 'complete', onboarding_version: 'v1', onboarding_completed_at: '2026-12-22T08:00:00Z', created_at: '2026-12-22T08:00:00Z', updated_at: '2026-12-22T08:00:00Z' })
+    apiMock.getDailyLogs.mockReset().mockResolvedValue([])
+    apiMock.getCycles.mockReset().mockResolvedValue([])
+    apiMock.getWearables.mockReset().mockResolvedValue([])
+    history.pushState({}, '', '/auth/sign-in')
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+  afterEach(cleanup)
+
+  it('signs in, animates only with a session, and routes to database-backed onboarding', async () => {
+    authMock.signInWithPassword.mockImplementation(async () => {
+      const session = sessionFor()
+      publishSession(session)
+      return { data: { session, user: session.user }, error: null }
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText('Email address'), 'fictional@example.test')
+    await user.type(screen.getByLabelText('Password'), 'fictional-password-123')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Welcome, Mira.' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue to secure setup' }))
+    expect(await screen.findByRole('button', { name: /Get Started/i })).toBeInTheDocument()
+    expect(authMock.signInWithPassword).toHaveBeenCalledWith({ email: 'fictional@example.test', password: 'fictional-password-123' })
+  })
+
+  it('does not show success for incorrect credentials', async () => {
+    authMock.signInWithPassword.mockResolvedValue({ data: { session: null, user: null }, error: { code: 'invalid_credentials', status: 400 } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText('Email address'), 'fictional@example.test')
+    await user.type(screen.getByLabelText('Password'), 'incorrect-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.')
+    expect(document.querySelector('.auth-face-back')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('shows a safe network failure and does not authenticate', async () => {
+    authMock.signInWithPassword.mockRejectedValue(new TypeError('fetch failed'))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText('Email address'), 'fictional@example.test')
+    await user.type(screen.getByLabelText('Password'), 'fictional-password-123')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/connection problem/i)
+    expect(document.querySelector('.auth-face-back')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('prevents duplicate submissions while a sign-in request is pending', async () => {
+    let resolveRequest: ((value: unknown) => void) | undefined
+    authMock.signInWithPassword.mockImplementation(() => new Promise(resolve => { resolveRequest = resolve }))
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'fictional@example.test' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fictional-password-123' } })
+    const form = screen.getByLabelText('Password').closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(authMock.signInWithPassword).toHaveBeenCalledTimes(1))
+    resolveRequest?.({ data: { session: null, user: null }, error: { code: 'invalid_credentials' } })
+  })
+
+  it('requests recovery and resends verification through mocked Auth responses', async () => {
+    authMock.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+    authMock.resend.mockResolvedValue({ data: {}, error: null })
+    const user = userEvent.setup()
+    history.pushState({}, '', '/auth/recovery')
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Reset your password.' })
+    await user.type(screen.getByLabelText('Email address'), 'fictional@example.test')
+    await user.click(screen.getByRole('button', { name: /Send reset link/ }))
+    await waitFor(() => expect(authMock.resetPasswordForEmail).toHaveBeenCalled())
+    expect(await screen.findByText(/password reset email will arrive/i)).toBeInTheDocument()
+    expect(authMock.resetPasswordForEmail).toHaveBeenCalledWith('fictional@example.test', { redirectTo: expect.stringMatching(/\/auth\/reset-password$/) })
+
+    cleanup()
+    history.pushState({}, '', '/auth/verify')
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Verify your email.' })
+    await user.type(screen.getByLabelText('Email address'), 'fictional@example.test')
+    await user.click(screen.getByRole('button', { name: 'Resend verification email' }))
+    expect(authMock.resend).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email: 'fictional@example.test' }))
+  })
+
+  it('restores sessions, protects routes, and clears prototype user cache on logout', async () => {
+    const session = sessionFor()
+    authMock.currentSession = session
+    authMock.getSession.mockResolvedValue({ data: { session }, error: null })
+    apiMock.getMe.mockResolvedValue({ user_id: 'fictional-user', email: 'fictional@example.test', role: 'authenticated', onboarding_status: 'completed', onboarding_step: 'complete', goal_preference: 'both', profile_exists: true })
+    history.pushState({}, '', '/dashboard')
+    localStorage.setItem('endosense_onboarding_complete', 'true')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: /Mira/i })).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(localStorage.getItem('endosense_onboarding_complete')).toBeNull()
+  })
+
+  it('shows expired callback links without granting access', async () => {
+    history.pushState({}, '', '/auth/callback?error=access_denied')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'This link could not be confirmed.' })).toBeInTheDocument()
+  })
+
+  it('updates the password only from an established recovery session', async () => {
+    const session = sessionFor()
+    authMock.currentSession = session
+    authMock.getSession.mockResolvedValue({ data: { session }, error: null })
+    authMock.updateUser.mockResolvedValue({ data: { user: session.user }, error: null })
+    history.pushState({}, '', '/auth/reset-password')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(await screen.findByLabelText('New password'), 'new-fictional-password')
+    await user.type(screen.getByLabelText('Confirm new password'), 'new-fictional-password')
+    await user.click(screen.getByRole('button', { name: 'Update password' }))
+    expect(await screen.findByText('Your password was updated.')).toBeInTheDocument()
+    expect(authMock.updateUser).toHaveBeenCalledWith({ password: 'new-fictional-password' })
+  })
+})
