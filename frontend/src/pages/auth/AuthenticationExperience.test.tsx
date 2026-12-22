@@ -21,6 +21,30 @@ vi.mock('@/services/supabase', () => ({
   isSupabaseConfigured: true,
 }))
 
+const apiMock = vi.hoisted(() => ({
+  getMe: vi.fn(),
+  getProfile: vi.fn(),
+  getOnboardingDraft: vi.fn(),
+  saveOnboardingDraft: vi.fn(),
+  completeOnboarding: vi.fn(),
+  getDailyLogs: vi.fn(),
+  upsertDailyLog: vi.fn(),
+  getCycles: vi.fn(),
+  createCycle: vi.fn(),
+  getWearables: vi.fn(),
+}))
+
+vi.mock('@/services/apiClient', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/services/apiClient')>()
+  return {
+    ...actual,
+    apiClient: {
+      ...actual.apiClient,
+      ...apiMock,
+    },
+  }
+})
+
 function sessionFor(id = 'fictional-user') {
   return { access_token: 'mock-access-token', token_type: 'bearer', expires_in: 3600, expires_at: Date.now() / 1000 + 3600, refresh_token: 'mock-refresh-token', user: { id, email: 'fictional@example.test', user_metadata: { preferred_name: 'Mira' } } }
 }
@@ -45,13 +69,20 @@ describe('Supabase authentication flows', () => {
     authMock.resend.mockReset()
     authMock.updateUser.mockReset()
     authMock.signOut.mockReset().mockImplementation(async () => { publishSession(null); return { error: null } })
+    apiMock.getMe.mockReset().mockResolvedValue({ user_id: 'fictional-user', email: 'fictional@example.test', role: 'authenticated', onboarding_status: 'not_started', onboarding_step: null, goal_preference: null, profile_exists: false })
+    apiMock.getOnboardingDraft.mockReset().mockResolvedValue({ exists: false, current_step: null, questionnaire_version: null, schema_version: null, answers: {}, skipped_question_ids: [], goal_preference: null, updated_at: null })
+    apiMock.saveOnboardingDraft.mockReset().mockResolvedValue({ exists: true, current_step: 'about', questionnaire_version: 'v1', schema_version: 'v1', answers: {}, skipped_question_ids: [], goal_preference: null, updated_at: null })
+    apiMock.getProfile.mockReset().mockResolvedValue({ user_id: 'fictional-user', display_name: 'Mira', date_of_birth: null, age_years: 25, height_cm: null, weight_kg: null, timezone: 'Asia/Kolkata', goal_preference: 'both', onboarding_status: 'completed', onboarding_step: 'complete', onboarding_version: 'v1', onboarding_completed_at: '2026-12-22T08:00:00Z', created_at: '2026-12-22T08:00:00Z', updated_at: '2026-12-22T08:00:00Z' })
+    apiMock.getDailyLogs.mockReset().mockResolvedValue([])
+    apiMock.getCycles.mockReset().mockResolvedValue([])
+    apiMock.getWearables.mockReset().mockResolvedValue([])
     history.pushState({}, '', '/auth/sign-in')
     localStorage.clear()
     sessionStorage.clear()
   })
   afterEach(cleanup)
 
-  it('signs in, animates only with a session, and routes to the safe setup state', async () => {
+  it('signs in, animates only with a session, and routes to database-backed onboarding', async () => {
     authMock.signInWithPassword.mockImplementation(async () => {
       const session = sessionFor()
       publishSession(session)
@@ -64,7 +95,7 @@ describe('Supabase authentication flows', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'Welcome, Mira.' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Continue to secure setup' }))
-    expect(await screen.findByText(/secure, server-backed onboarding is available/i)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Get Started/i })).toBeInTheDocument()
     expect(authMock.signInWithPassword).toHaveBeenCalledWith({ email: 'fictional@example.test', password: 'fictional-password-123' })
   })
 
@@ -129,10 +160,11 @@ describe('Supabase authentication flows', () => {
     const session = sessionFor()
     authMock.currentSession = session
     authMock.getSession.mockResolvedValue({ data: { session }, error: null })
+    apiMock.getMe.mockResolvedValue({ user_id: 'fictional-user', email: 'fictional@example.test', role: 'authenticated', onboarding_status: 'completed', onboarding_step: 'complete', goal_preference: 'both', profile_exists: true })
     history.pushState({}, '', '/dashboard')
     localStorage.setItem('endosense_onboarding_complete', 'true')
     render(<App />)
-    expect(await screen.findByText(/secure, server-backed onboarding is available/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Mira/i })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
     expect(localStorage.getItem('endosense_onboarding_complete')).toBeNull()
