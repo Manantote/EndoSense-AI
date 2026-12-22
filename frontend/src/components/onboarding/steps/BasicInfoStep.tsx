@@ -15,7 +15,7 @@ const inputBaseClass =
 
 export function BasicInfoStep({ data, errors, onChange, onBack, onNext }: BasicInfoStepProps) {
   return (
-    <OnboardingLayout stepIndex={2} onBack={onBack} onNext={onNext}>
+    <OnboardingLayout stepIndex={2} totalSteps={7} onBack={onBack} onNext={onNext}>
       <div className="space-y-6">
         <div>
           <h1 className="font-['Manrope_Variable',Manrope,sans-serif] text-2xl sm:text-[30px] font-extrabold tracking-tight text-[#252b28] dark:text-[var(--ink)] leading-[1.2]">
@@ -49,13 +49,13 @@ export function BasicInfoStep({ data, errors, onChange, onBack, onNext }: BasicI
           {/* Age / Date of Birth */}
           <div className="space-y-1.5">
             <label htmlFor="onboarding-age" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              Age or Date of Birth <span className="text-[#b77382]">*</span>
+              Age or Date of Birth <span className="text-[#6d8779] font-normal">(Optional)</span>
             </label>
             <div className="relative">
               <input
                 id="onboarding-age"
                 type="text"
-                placeholder="e.g. 24 or DD / MM / YYYY"
+                placeholder="e.g. 24 or YYYY-MM-DD"
                 value={data.ageOrDob}
                 onChange={e => onChange('ageOrDob', e.target.value)}
                 className={inputBaseClass}
@@ -68,7 +68,7 @@ export function BasicInfoStep({ data, errors, onChange, onBack, onNext }: BasicI
           {/* Height */}
           <div className="space-y-1.5">
             <label htmlFor="onboarding-height" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              Height (cm) <span className="text-[#b77382]">*</span>
+              Height (cm) <span className="text-[#6d8779] font-normal">(Optional)</span>
             </label>
             <div className="relative">
               <input
@@ -89,7 +89,7 @@ export function BasicInfoStep({ data, errors, onChange, onBack, onNext }: BasicI
           {/* Weight */}
           <div className="space-y-1.5">
             <label htmlFor="onboarding-weight" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              Weight (kg) <span className="text-[#b77382]">*</span>
+              Weight (kg) <span className="text-[#6d8779] font-normal">(Optional)</span>
             </label>
             <div className="relative">
               <input

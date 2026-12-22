@@ -1,91 +1,355 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { WelcomeStep } from '@/components/onboarding/steps/WelcomeStep'
 import { AboutStep } from '@/components/onboarding/steps/AboutStep'
+import { ConsentStep } from '@/components/onboarding/steps/ConsentStep'
 import { BasicInfoStep } from '@/components/onboarding/steps/BasicInfoStep'
 import { MenstrualHistoryStep } from '@/components/onboarding/steps/MenstrualHistoryStep'
 import { HealthQuestionsStep } from '@/components/onboarding/steps/HealthQuestionsStep'
+import { GoalSelectionStep } from '@/components/onboarding/steps/GoalSelectionStep'
 import { ReviewStep } from '@/components/onboarding/steps/ReviewStep'
 import { CompleteStep } from '@/components/onboarding/steps/CompleteStep'
-import {
-  loadOnboardingDraft,
-  saveOnboardingDraft,
-  submitOnboardingData,
-} from '@/services/onboardingStorage'
+import { apiClient, ApiClientError } from '@/services/apiClient'
+import { useAuth } from '@/providers/auth-context'
 import {
   initialOnboardingData,
+  type GoalPreference,
   type OnboardingData,
   type OnboardingStepId,
 } from '@/types/onboarding'
 
-export function OnboardingFlow() {
-  const navigate = useNavigate()
-  const [step, setStep] = useState<OnboardingStepId>('welcome')
-  const [data, setData] = useState<OnboardingData>(() => ({
-    ...initialOnboardingData,
-    ...(loadOnboardingDraft() ?? {}),
-  }))
-  const [errors, setErrors] = useState<Partial<Record<keyof OnboardingData, string>>>({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
+function parseAgeOrDob(raw: string): { age_years: number | null; date_of_birth: string | null; error?: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { age_years: null, date_of_birth: null }
 
-  const handleChange = <K extends keyof OnboardingData>(
-    field: K,
-    value: OnboardingData[K],
-  ) => {
-    setData(prev => {
-      const next = { ...prev, [field]: value }
-      saveOnboardingDraft(next)
-      return next
-    })
-    if (errors[field]) {
-      setErrors(prev => ({ ...prev, [field]: undefined }))
+  if (/^\d{1,3}$/.test(trimmed)) {
+    const age = Number(trimmed)
+    if (age < 10 || age > 120) {
+      return { age_years: null, date_of_birth: null, error: 'Enter an age between 10 and 120.' }
     }
+    return { age_years: age, date_of_birth: null }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = new Date(`${trimmed}T12:00:00`)
+    if (Number.isNaN(parsed.getTime()) || parsed > new Date() || trimmed < '1900-01-01') {
+      return { age_years: null, date_of_birth: null, error: 'Enter a valid past date (YYYY-MM-DD).' }
+    }
+    return { age_years: null, date_of_birth: trimmed }
+  }
+
+  return { age_years: null, date_of_birth: null, error: 'Enter age (e.g. 24) or date of birth (YYYY-MM-DD).' }
+}
+
+function buildQuestionnaireAnswers(data: OnboardingData): {
+  answers: Record<string, unknown>
+  skipped: string[]
+} {
+  const answers: Record<string, unknown> = {}
+  const skipped: string[] = []
+
+  const setOrSkip = (key: string, value: string | number | null) => {
+    if (value === null || value === '') {
+      skipped.push(key)
+    } else {
+      answers[key] = value
+    }
+  }
+
+  setOrSkip('menarche_age_years', data.firstPeriodAge.trim() ? Number(data.firstPeriodAge) : null)
+  setOrSkip('last_period_start_date', data.lastPeriodDate.trim() || null)
+  setOrSkip('usual_period_duration_category', data.periodDurationDays.trim() || null)
+  setOrSkip('cycle_regularity', data.periodsRegular.trim() || null)
+  setOrSkip('usual_cycle_length_days', data.cycleLengthDays.trim() ? Number(data.cycleLengthDays) : null)
+  setOrSkip('usual_flow', data.flowLevel ? data.flowLevel.toLowerCase() : null)
+  setOrSkip('has_diagnosed_condition', data.diagnosedConditions.trim() || null)
+  setOrSkip('diagnosed_conditions_detail', data.diagnosedConditions === 'Yes' ? data.diagnosedConditionsDetail.trim() || null : null)
+  setOrSkip('taking_medications', data.takingMedications.trim() || null)
+  setOrSkip('medications_detail', data.takingMedications === 'Yes' ? data.takingMedicationsDetail.trim() || null : null)
+  setOrSkip('family_history_reproductive', data.familyHistory.trim() || null)
+  setOrSkip('family_history_detail', data.familyHistory === 'Yes' ? data.familyHistoryDetail.trim() || null : null)
+  setOrSkip('reproductive_stage', data.reproductiveStage.trim() || null)
+
+  // Ensure JSON object is never empty on atomic submit even if user skipped optional questions
+  if (Object.keys(answers).length === 0) {
+    answers.onboarding_skipped_all_optional = true
+  }
+  return { answers, skipped }
+}
+
+function draftAnswersToData(raw: Record<string, unknown>, goal: GoalPreference): Partial<OnboardingData> {
+  const s = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : '')
+  const n = (k: string) => (typeof raw[k] === 'number' ? String(raw[k]) : s(k))
+  const flowRaw = s('usual_flow').toLowerCase()
+  const flowLevel: OnboardingData['flowLevel'] =
+    flowRaw === 'light' ? 'Light' : flowRaw === 'moderate' ? 'Moderate' : flowRaw === 'heavy' ? 'Heavy' : ''
+
+  return {
+    fullName: s('draft_display_name'),
+    ageOrDob: s('draft_age_or_dob'),
+    heightCm: n('draft_height_cm'),
+    weightKg: n('draft_weight_kg'),
+    termsPrivacyAccepted: raw.draft_terms_privacy_accepted === true,
+    researchConsentDecision:
+      raw.draft_research_consent_decision === 'granted' || raw.draft_research_consent_decision === 'declined'
+        ? raw.draft_research_consent_decision
+        : '',
+    firstPeriodAge: n('menarche_age_years'),
+    lastPeriodDate: s('last_period_start_date'),
+    periodDurationDays: s('usual_period_duration_category'),
+    periodsRegular: s('cycle_regularity') as OnboardingData['periodsRegular'],
+    cycleLengthDays: n('usual_cycle_length_days'),
+    flowLevel,
+    diagnosedConditions: s('has_diagnosed_condition') as OnboardingData['diagnosedConditions'],
+    diagnosedConditionsDetail: s('diagnosed_conditions_detail'),
+    takingMedications: s('taking_medications') as OnboardingData['takingMedications'],
+    takingMedicationsDetail: s('medications_detail'),
+    familyHistory: s('family_history_reproductive') as OnboardingData['familyHistory'],
+    familyHistoryDetail: s('family_history_detail'),
+    reproductiveStage: s('reproductive_stage'),
+    goalPreference: goal,
+  }
+}
+
+const VALID_DRAFT_STEPS: OnboardingStepId[] = [
+  'welcome', 'about', 'consent', 'basic', 'menstrual', 'health', 'goals', 'review',
+]
+
+export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [step, setStep] = useState<OnboardingStepId>('welcome')
+  const [data, setData] = useState<OnboardingData>(initialOnboardingData)
+  const [errors, setErrors] = useState<Partial<Record<keyof OnboardingData, string>>>({})
+  const [loadingDraft, setLoadingDraft] = useState(true)
+  const [draftNotice, setDraftNotice] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const saveSeqRef = useRef(0)
+  const idempotencyKeyRef = useRef<string | null>(null)
+
+  // Hydrate server-side onboarding draft (replaces sessionStorage/localStorage)
+  useEffect(() => {
+    let active = true
+    const preferredName =
+      typeof user?.user_metadata?.preferred_name === 'string'
+        ? user.user_metadata.preferred_name.trim()
+        : ''
+
+    void apiClient
+      .getOnboardingDraft()
+      .then(draft => {
+        if (!active) return
+        if (draft.exists) {
+          const restored = draftAnswersToData(draft.answers ?? {}, draft.goal_preference ?? '')
+          setData(prev => ({
+            ...prev,
+            ...restored,
+            fullName: restored.fullName || preferredName || prev.fullName,
+          }))
+          if (draft.current_step && VALID_DRAFT_STEPS.includes(draft.current_step as OnboardingStepId)) {
+            setStep(draft.current_step as OnboardingStepId)
+          }
+          setDraftNotice('Resumed your saved onboarding progress from your account.')
+        } else if (preferredName) {
+          setData(prev => ({ ...prev, fullName: prev.fullName || preferredName }))
+        }
+      })
+      .catch(() => {
+        if (active && preferredName) {
+          setData(prev => ({ ...prev, fullName: prev.fullName || preferredName }))
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingDraft(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user?.id, user?.user_metadata])
+
+  const persistCheckpoint = (nextStep: OnboardingStepId, snapshot: OnboardingData) => {
+    if (nextStep === 'complete') return
+    const seq = ++saveSeqRef.current
+    const { answers, skipped } = buildQuestionnaireAnswers(snapshot)
+    const draftPayload: Record<string, unknown> = {
+      ...answers,
+      draft_display_name: snapshot.fullName,
+      draft_age_or_dob: snapshot.ageOrDob,
+      draft_height_cm: snapshot.heightCm,
+      draft_weight_kg: snapshot.weightKg,
+      draft_terms_privacy_accepted: snapshot.termsPrivacyAccepted,
+      draft_research_consent_decision: snapshot.researchConsentDecision,
+    }
+    void apiClient
+      .saveOnboardingDraft({
+        step: nextStep,
+        questionnaire_version: 'v1',
+        schema_version: 'v1',
+        answers: draftPayload,
+        skipped_question_ids: skipped,
+        goal_preference: snapshot.goalPreference || null,
+      })
+      .catch(() => {
+        if (seq === saveSeqRef.current) {
+          // Non-blocking checkpoint warning; final submit will still persist atomically
+          setDraftNotice('Could not save draft right now. Your changes stay in memory until retry.')
+        }
+      })
+  }
+
+  const goToStep = (nextStep: OnboardingStepId) => {
+    setStep(nextStep)
+    setSubmitError(null)
+    persistCheckpoint(nextStep, data)
+  }
+
+  const handleChange = <K extends keyof OnboardingData>(field: K, value: OnboardingData[K]) => {
+    idempotencyKeyRef.current = null
+    setData(prev => ({ ...prev, [field]: value }))
+    if (errors[field]) setErrors(prev => ({ ...prev, [field]: undefined }))
+    if (submitError) setSubmitError(null)
   }
 
   const validateBasic = (): boolean => {
     const nextErrors: Partial<Record<keyof OnboardingData, string>> = {}
     if (!data.fullName.trim()) nextErrors.fullName = 'Please enter your name.'
-    if (!data.ageOrDob.trim()) nextErrors.ageOrDob = 'Please enter your age or date of birth.'
-    if (!data.heightCm.trim()) nextErrors.heightCm = 'Please enter your height.'
-    if (!data.weightKg.trim()) nextErrors.weightKg = 'Please enter your weight.'
+    if (data.ageOrDob.trim()) {
+      const parsed = parseAgeOrDob(data.ageOrDob)
+      if (parsed.error) nextErrors.ageOrDob = parsed.error
+    }
+    if (data.heightCm.trim()) {
+      const h = Number(data.heightCm)
+      if (Number.isNaN(h) || h < 90 || h > 240) nextErrors.heightCm = 'Height must be 90–240 cm.'
+    }
+    if (data.weightKg.trim()) {
+      const w = Number(data.weightKg)
+      if (Number.isNaN(w) || w < 25 || w > 250) nextErrors.weightKg = 'Weight must be 25–250 kg.'
+    }
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
   }
 
   const validateMenstrual = (): boolean => {
     const nextErrors: Partial<Record<keyof OnboardingData, string>> = {}
-    if (!data.firstPeriodAge.trim()) nextErrors.firstPeriodAge = 'Please enter your age at first period.'
-    if (!data.lastPeriodDate.trim()) nextErrors.lastPeriodDate = 'Please select your last period start date.'
-    if (!data.periodDurationDays.trim()) nextErrors.periodDurationDays = 'Please select your period duration.'
-    if (!data.periodsRegular) nextErrors.periodsRegular = 'Please select cycle regularity.'
+    if (data.firstPeriodAge.trim()) {
+      const age = Number(data.firstPeriodAge)
+      if (Number.isNaN(age) || age < 7 || age > 25) nextErrors.firstPeriodAge = 'Age must be 7–25 years.'
+    }
+    if (data.lastPeriodDate.trim()) {
+      const parsed = new Date(`${data.lastPeriodDate}T12:00:00`)
+      if (Number.isNaN(parsed.getTime()) || parsed > new Date()) {
+        nextErrors.lastPeriodDate = 'Last period date cannot be in the future.'
+      }
+    }
+    if (data.cycleLengthDays.trim()) {
+      const len = Number(data.cycleLengthDays)
+      if (Number.isNaN(len) || len < 15 || len > 90) {
+        nextErrors.cycleLengthDays = 'Cycle length must be 15–90 days.'
+      }
+    }
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
   }
 
   const handleSubmit = async () => {
+    if (!data.termsPrivacyAccepted) {
+      setStep('consent')
+      setSubmitError('Please accept the privacy agreement before completing onboarding.')
+      return
+    }
+    if (!data.goalPreference) {
+      setStep('goals')
+      setSubmitError('Please choose a focus goal before completing onboarding.')
+      return
+    }
+    const parsedAge = parseAgeOrDob(data.ageOrDob)
+    if (parsedAge.error) {
+      setStep('basic')
+      setErrors({ ageOrDob: parsedAge.error })
+      return
+    }
+
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
-      await submitOnboardingData(data)
+      const { answers, skipped } = buildQuestionnaireAnswers(data)
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID()
+      }
+      await apiClient.completeOnboarding({
+        idempotency_key: idempotencyKeyRef.current,
+        display_name: data.fullName.trim(),
+        age_years: parsedAge.age_years,
+        date_of_birth: parsedAge.date_of_birth,
+        height_cm: data.heightCm.trim() ? Number(data.heightCm) : null,
+        weight_kg: data.weightKg.trim() ? Number(data.weightKg) : null,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+        goal_preference: data.goalPreference,
+        questionnaire_version: 'v1',
+        schema_version: 'v1',
+        answers,
+        skipped_question_ids: skipped,
+        terms_privacy_accepted: true,
+        terms_policy_version: 'v1',
+        research_consent_decision: data.researchConsentDecision || null,
+        research_policy_version: 'v1',
+        last_period_start_date: data.lastPeriodDate.trim() || null,
+        usual_flow: data.flowLevel ? data.flowLevel.toLowerCase() : null,
+      })
+      onCompleted?.()
       setStep('complete')
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setSubmitError(err.message)
+      } else {
+        setSubmitError('Unable to complete onboarding. Please try again.')
+      }
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  if (loadingDraft) {
+    return (
+      <main className="route-loading" role="status">
+        Loading your secure onboarding progress…
+      </main>
+    )
+  }
+
   switch (step) {
     case 'welcome':
-      return <WelcomeStep onGetStarted={() => setStep('about')} />
+      return <WelcomeStep onGetStarted={() => goToStep('about')} />
     case 'about':
-      return <AboutStep onBack={() => setStep('welcome')} onNext={() => setStep('basic')} />
+      return <AboutStep onBack={() => goToStep('welcome')} onNext={() => goToStep('consent')} />
+    case 'consent':
+      return (
+        <ConsentStep
+          data={data}
+          error={submitError ?? draftNotice ?? undefined}
+          onChange={handleChange}
+          onBack={() => goToStep('about')}
+          onNext={() => {
+            if (!data.termsPrivacyAccepted) {
+              setSubmitError('Please accept the privacy agreement to continue.')
+              return
+            }
+            goToStep('basic')
+          }}
+        />
+      )
     case 'basic':
       return (
         <BasicInfoStep
           data={data}
           errors={errors}
           onChange={handleChange}
-          onBack={() => setStep('about')}
+          onBack={() => goToStep('consent')}
           onNext={() => {
-            if (validateBasic()) setStep('menstrual')
+            if (validateBasic()) goToStep('menstrual')
           }}
         />
       )
@@ -95,9 +359,9 @@ export function OnboardingFlow() {
           data={data}
           errors={errors}
           onChange={handleChange}
-          onBack={() => setStep('basic')}
+          onBack={() => goToStep('basic')}
           onNext={() => {
-            if (validateMenstrual()) setStep('health')
+            if (validateMenstrual()) goToStep('health')
           }}
         />
       )
@@ -106,8 +370,24 @@ export function OnboardingFlow() {
         <HealthQuestionsStep
           data={data}
           onChange={handleChange}
-          onBack={() => setStep('menstrual')}
-          onNext={() => setStep('review')}
+          onBack={() => goToStep('menstrual')}
+          onNext={() => goToStep('goals')}
+        />
+      )
+    case 'goals':
+      return (
+        <GoalSelectionStep
+          data={data}
+          error={submitError ?? undefined}
+          onChange={handleChange}
+          onBack={() => goToStep('health')}
+          onNext={() => {
+            if (!data.goalPreference) {
+              setSubmitError('Please select a goal to continue.')
+              return
+            }
+            goToStep('review')
+          }}
         />
       )
     case 'review':
@@ -115,9 +395,10 @@ export function OnboardingFlow() {
         <ReviewStep
           data={data}
           isSubmitting={isSubmitting}
-          onEditStep={target => setStep(target)}
-          onBack={() => setStep('health')}
-          onSubmit={handleSubmit}
+          submitError={submitError}
+          onEditStep={target => goToStep(target)}
+          onBack={() => goToStep('goals')}
+          onSubmit={() => void handleSubmit()}
         />
       )
     case 'complete':

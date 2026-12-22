@@ -25,6 +25,7 @@ export function MenstrualHistoryStep({
   return (
     <OnboardingLayout
       stepIndex={3}
+      totalSteps={7}
       onBack={onBack}
       onNext={onNext}
       headerBadge={
@@ -164,7 +165,7 @@ export function MenstrualHistoryStep({
                   key={option}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => onChange('flowLevel', option)}
+                  onClick={() => onChange('flowLevel', selected ? '' : option)}
                   className={`min-h-[42px] px-5 sm:px-6 py-2 rounded-full text-xs font-semibold border transition-all ${
                     selected
                       ? 'bg-[#173f35] text-white border-[#173f35] shadow-[0_4px_12px_rgba(23,63,53,0.18)]'
