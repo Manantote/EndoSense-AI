@@ -72,7 +72,7 @@ begin
 
   -- Draft save & read
   insert into public.onboarding_drafts (current_step, answers, skipped_question_ids, goal_preference)
-  values ('basic', '{"display_name":"Fictional A"}'::jsonb, array['weight_kg'], 'tracking');
+  values ('basic', '{"draft_display_name":"Fictional A"}'::jsonb, array['taking_medications'], 'tracking');
   select count(*) into v_count from public.onboarding_drafts;
   if v_count <> 1 then raise exception 'FAIL: Patient A cannot read own draft'; end if;
 
@@ -185,8 +185,8 @@ begin
   v_rpc_1 := public.complete_onboarding(
     'onb-ok-1', '11111111111111111111', 'Fictional A', null, 26::smallint,
     162, 58, 'Asia/Kolkata', 'both', 'v1', 'v1',
-    '{"menarche_age_years":12,"cycle_regularity":"regular"}'::jsonb,
-    array['weight_kg'], true, 'v1', 'granted', 'v1',
+    '{"menarche_age_years":12,"cycle_regularity":"Yes"}'::jsonb,
+    array['taking_medications'], true, 'v1', 'granted', 'v1',
     date '2026-11-01', 'light'
   );
   if (v_rpc_1->>'status') <> 'completed' or (v_rpc_1->>'replayed')::boolean <> false then
@@ -201,8 +201,8 @@ begin
   v_rpc_2 := public.complete_onboarding(
     'onb-ok-1', '11111111111111111111', 'Fictional A', null, 26::smallint,
     162, 58, 'Asia/Kolkata', 'both', 'v1', 'v1',
-    '{"menarche_age_years":12,"cycle_regularity":"regular"}'::jsonb,
-    array['weight_kg'], true, 'v1', 'granted', 'v1',
+    '{"menarche_age_years":12,"cycle_regularity":"Yes"}'::jsonb,
+    array['taking_medications'], true, 'v1', 'granted', 'v1',
     date '2026-11-01', 'light'
   );
   if (v_rpc_2->>'replayed')::boolean <> true

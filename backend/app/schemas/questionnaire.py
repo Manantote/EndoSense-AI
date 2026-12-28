@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.answer_contract import invalid, validate_answers
 from app.schemas.common import QuestionnaireKind
 
 
@@ -27,6 +28,9 @@ class QuestionnaireCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_period(self) -> QuestionnaireCreateRequest:
+        if (self.kind, self.questionnaire_version, self.schema_version) != ("basic_onboarding", "v1", "v1"):
+            invalid("Only basic onboarding v1 is supported. Use daily logs for check-ins.")
+        validate_answers(self.answers, self.skipped_question_ids)
         if self.period_end is not None:
             if self.period_start is None:
                 raise ValueError("period_start is required when period_end is provided.")

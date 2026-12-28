@@ -129,7 +129,7 @@ def main() -> int:
         r = client.put(
             f"{api_base}/patient/onboarding",
             headers=headers_a,
-            json={"step": "menstrual", "answers": {"cycle_regularity": "regular"}, "skipped_question_ids": ["usual_cycle_length_days"]},
+            json={"step": "menstrual", "answers": {"cycle_regularity": "Yes"}, "skipped_question_ids": ["usual_cycle_length_days"]},
         )
         results.append(_check("PUT /patient/onboarding draft upsert", r.status_code == 200 and r.json().get("exists") is True, f"HTTP {r.status_code}"))
 
@@ -143,7 +143,7 @@ def main() -> int:
             "goal_preference": "both",
             "questionnaire_version": "v1",
             "schema_version": "v1",
-            "answers": {"cycle_regularity": "regular"},
+            "answers": {"cycle_regularity": "Yes"},
             "skipped_question_ids": ["usual_cycle_length_days"],
             "terms_privacy_accepted": True,
             "terms_policy_version": "v1",

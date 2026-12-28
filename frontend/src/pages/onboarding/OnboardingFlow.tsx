@@ -9,7 +9,7 @@ import { HealthQuestionsStep } from '@/components/onboarding/steps/HealthQuestio
 import { GoalSelectionStep } from '@/components/onboarding/steps/GoalSelectionStep'
 import { ReviewStep } from '@/components/onboarding/steps/ReviewStep'
 import { CompleteStep } from '@/components/onboarding/steps/CompleteStep'
-import { type PatientApi, ApiClientError } from '@/services/apiClient'
+import { type PatientApi, ApiClientError, localDateKey } from '@/services/apiClient'
 import { useAuth } from '@/providers/auth-context'
 import {
   initialOnboardingData,
@@ -17,6 +17,12 @@ import {
   type OnboardingData,
   type OnboardingStepId,
 } from '@/types/onboarding'
+
+function validDate(value: string) {
+  const parsed = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value &&
+    value >= '1900-01-01' && value <= localDateKey()
+}
 
 function parseAgeOrDob(raw: string): { age_years: number | null; date_of_birth: string | null; error?: string } {
   const trimmed = raw.trim()
@@ -31,8 +37,7 @@ function parseAgeOrDob(raw: string): { age_years: number | null; date_of_birth: 
   }
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const parsed = new Date(`${trimmed}T12:00:00`)
-    if (Number.isNaN(parsed.getTime()) || parsed > new Date() || trimmed < '1900-01-01') {
+    if (!validDate(trimmed)) {
       return { age_years: null, date_of_birth: null, error: 'Enter a valid past date (YYYY-MM-DD).' }
     }
     return { age_years: null, date_of_birth: trimmed }
@@ -67,7 +72,7 @@ function buildQuestionnaireAnswers(data: OnboardingData): {
   setOrSkip('taking_medications', data.takingMedications.trim() || null)
   setOrSkip('medications_detail', data.takingMedications === 'Yes' ? data.takingMedicationsDetail.trim() || null : null)
   setOrSkip('family_history_reproductive', data.familyHistory.trim() || null)
-  setOrSkip('family_history_detail', data.familyHistory === 'Yes' ? data.familyHistoryDetail.trim() || null : null)
+
   setOrSkip('reproductive_stage', data.reproductiveStage.trim() || null)
 
   // Ensure JSON object is never empty on atomic submit even if user skipped optional questions
@@ -105,7 +110,7 @@ function draftAnswersToData(raw: Record<string, unknown>, goal: GoalPreference):
     takingMedications: s('taking_medications') as OnboardingData['takingMedications'],
     takingMedicationsDetail: s('medications_detail'),
     familyHistory: s('family_history_reproductive') as OnboardingData['familyHistory'],
-    familyHistoryDetail: s('family_history_detail'),
+
     reproductiveStage: s('reproductive_stage'),
     goalPreference: goal,
   }
@@ -121,6 +126,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
   const [step, setStep] = useState<OnboardingStepId>('welcome')
   const [data, setData] = useState<OnboardingData>(initialOnboardingData)
   const [errors, setErrors] = useState<Partial<Record<keyof OnboardingData, string>>>({})
+  const [incompatible, setIncompatible] = useState(false)
   const [draftFailed, setDraftFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [loadingDraft, setLoadingDraft] = useState(true)
@@ -149,6 +155,12 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
         if (!active) return
         revision.current = draft.updated_at
         if (draft.exists) {
+          if (draft.compatible === false || draft.questionnaire_version !== 'v1' ||
+            draft.schema_version !== 'v1' || 'family_history_detail' in draft.answers ||
+            !VALID_DRAFT_STEPS.includes(draft.current_step as OnboardingStepId)) {
+            setIncompatible(true)
+            return
+          }
           const restored = draftAnswersToData(draft.answers ?? {}, draft.goal_preference ?? '')
           setData(prev => ({
             ...prev,
@@ -221,7 +233,13 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
 
   const handleChange = <K extends keyof OnboardingData>(field: K, value: OnboardingData[K]) => {
     idempotencyKeyRef.current = null
-    setData(prev => ({ ...prev, [field]: value }))
+    setData(prev => {
+      const next = { ...prev, [field]: value }
+      if (!['Yes', 'Sometimes'].includes(next.periodsRegular)) next.cycleLengthDays = ''
+      if (next.diagnosedConditions !== 'Yes') next.diagnosedConditionsDetail = ''
+      if (next.takingMedications !== 'Yes') next.takingMedicationsDetail = ''
+      return next
+    })
     if (errors[field]) setErrors(prev => ({ ...prev, [field]: undefined }))
     if (submitError) setSubmitError(null)
   }
@@ -229,6 +247,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
   const validateBasic = (): boolean => {
     const nextErrors: Partial<Record<keyof OnboardingData, string>> = {}
     if (!data.fullName.trim()) nextErrors.fullName = 'Please enter your name.'
+    if (data.fullName.trim().length > 80) nextErrors.fullName = 'Use at most 80 characters.'
     if (data.ageOrDob.trim()) {
       const parsed = parseAgeOrDob(data.ageOrDob)
       if (parsed.error) nextErrors.ageOrDob = parsed.error
@@ -249,17 +268,16 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
     const nextErrors: Partial<Record<keyof OnboardingData, string>> = {}
     if (data.firstPeriodAge.trim()) {
       const age = Number(data.firstPeriodAge)
-      if (Number.isNaN(age) || age < 7 || age > 25) nextErrors.firstPeriodAge = 'Age must be 7–25 years.'
+      if (!Number.isInteger(age) || age < 7 || age > 25) nextErrors.firstPeriodAge = 'Age must be 7–25 years.'
     }
     if (data.lastPeriodDate.trim()) {
-      const parsed = new Date(`${data.lastPeriodDate}T12:00:00`)
-      if (Number.isNaN(parsed.getTime()) || parsed > new Date()) {
+      if (!validDate(data.lastPeriodDate)) {
         nextErrors.lastPeriodDate = 'Last period date cannot be in the future.'
       }
     }
     if (data.cycleLengthDays.trim()) {
       const len = Number(data.cycleLengthDays)
-      if (Number.isNaN(len) || len < 15 || len > 90) {
+      if (!Number.isInteger(len) || len < 15 || len > 90) {
         nextErrors.cycleLengthDays = 'Cycle length must be 15–90 days.'
       }
     }
@@ -341,6 +359,12 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
     }
   }
 
+  if (incompatible) {
+    return <main className="route-loading"><section className="glass account-retry">
+      <h1>Saved setup needs review</h1>
+      <p role="alert">This version cannot safely open your saved answers. They remain unchanged. Contact the project team before continuing.</p>
+    </section></main>
+  }
   if (draftFailed) {
     return <main className="route-loading">
       <section className="glass account-retry">

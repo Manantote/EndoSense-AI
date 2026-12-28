@@ -34,11 +34,11 @@ class DailyLogUpsertRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    pelvic_pain: int | None = Field(default=None, ge=0, le=10)
+    pelvic_pain: int | None = Field(default=None, strict=True, ge=0, le=10)
     bleeding: str | None = None
     fatigue_level: str | None = None
-    fatigue: int | None = Field(default=None, ge=0, le=10)
-    period_started: bool | None = None
+    fatigue: int | None = Field(default=None, strict=True, ge=0, le=10)
+    period_started: bool | None = Field(default=None, strict=True)
     symptoms: list[str] | None = None
     daily_impact: str | None = None
     medication_taken: str | None = None

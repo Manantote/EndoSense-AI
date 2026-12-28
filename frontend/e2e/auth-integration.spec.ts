@@ -101,7 +101,7 @@ test('incorrect credentials and network failure never show authenticated success
   await expect(page.locator('.auth-face-back')).toHaveAttribute('aria-hidden', 'true')
 })
 
-test('password recovery sends a redirect to the reset route and expired callbacks stay unauthenticated', async ({ page }) => {
+test('password recovery sends a redirect to the reset route and expired callbacks stay unauthenticated', async ({ page, baseURL }) => {
   let recoveryRedirect = ''
   await mockAuth(page, async route => {
     if (new URL(route.request().url()).pathname.endsWith('/recover')) {
@@ -116,7 +116,7 @@ test('password recovery sends a redirect to the reset route and expired callback
   await page.getByLabel('Email address').fill('fictional@example.test')
   await page.getByRole('button', { name: /Send reset link/ }).click()
   await expect(page.getByRole('alert')).toHaveText(/password reset email will arrive/i)
-  expect(recoveryRedirect).toBe('http://127.0.0.1:4173/auth/reset-password')
+  expect(recoveryRedirect).toBe(new URL('/auth/reset-password', baseURL).href)
 
   await page.goto('/auth/callback?error=access_denied')
   await expect(page.getByRole('heading', { name: 'This link could not be confirmed.' })).toBeVisible()
@@ -181,4 +181,35 @@ test('mobile check-in saves zero separately from unanswered and explicit no symp
   await button('Confirm and save').click()
   await expect(page.getByRole('dialog')).toBeHidden()
   expect(writes).toEqual([{ pelvic_pain: 0 }, { symptoms: [] }, { symptoms: null }])
+})
+
+test('research withdrawal stays independent of tracking after reload', async ({ page }) => {
+  await mockPatientApi(page, fakeUser.id, true)
+  await mockAuth(page, route => route.fulfill({ json: route.request().url().includes('/token') ? fakeSession() : {} }))
+  let withdrawn = false
+  await page.route('**/api/v1/patient/consents/research/current', route => route.fulfill({
+    json: { decision: withdrawn ? 'withdrawn' : 'granted', eligible: !withdrawn },
+  }))
+  await page.route('**/api/v1/patient/consents', async route => {
+    const event = route.request().postDataJSON()
+    expect(event).toMatchObject({ purpose: 'research', decision: 'withdrawn', policy_version: 'v1' })
+    withdrawn = true
+    await route.fulfill({ status: 201, json: event })
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/auth/sign-in')
+  await page.getByLabel('Email address').fill(fakeUser.email)
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Sign in').click()
+  await button('Continue to secure setup').click()
+  await button('Withdraw research consent').press('Enter')
+  await button('Cancel').click()
+  expect(withdrawn).toBe(false)
+  await button('Withdraw research consent').click()
+  await button('Confirm withdrawal').press('Enter')
+  await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible()
+  await expect(button('Start check-in')).toBeEnabled()
 })

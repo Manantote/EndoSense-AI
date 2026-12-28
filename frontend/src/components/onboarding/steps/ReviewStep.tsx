@@ -89,9 +89,9 @@ export function ReviewStep({
             </div>
             <div className="text-xs text-[#536e61] dark:text-[var(--muted-text)] space-y-1.5 pt-1">
               <p>Name: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.fullName || '—'}</strong></p>
-              <p>Age / DOB: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.ageOrDob || 'Skipped'}</strong></p>
-              <p>Height: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.heightCm ? `${data.heightCm} cm` : 'Skipped'}</strong></p>
-              <p>Weight: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.weightKg ? `${data.weightKg} kg` : 'Skipped'}</strong></p>
+              <p>Age / DOB: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.ageOrDob || 'Not answered'}</strong></p>
+              <p>Height: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.heightCm ? `${data.heightCm} cm` : 'Not answered'}</strong></p>
+              <p>Weight: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.weightKg ? `${data.weightKg} kg` : 'Not answered'}</strong></p>
             </div>
           </div>
 
@@ -142,10 +142,10 @@ export function ReviewStep({
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs text-[#536e61] dark:text-[var(--muted-text)] pt-1">
-              <p>First Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.firstPeriodAge ? `${data.firstPeriodAge} yrs` : 'Skipped'}</strong></p>
-              <p>Last Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.lastPeriodDate || 'Skipped'}</strong></p>
-              <p>Duration: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.periodDurationDays || 'Skipped'}</strong></p>
-              <p>Flow: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.flowLevel || 'Skipped'}</strong></p>
+              <p>First Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.firstPeriodAge ? `${data.firstPeriodAge} yrs` : 'Not answered'}</strong></p>
+              <p>Last Period: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.lastPeriodDate || 'Not answered'}</strong></p>
+              <p>Duration: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.periodDurationDays || 'Not answered'}</strong></p>
+              <p>Flow: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.flowLevel || 'Not answered'}</strong></p>
             </div>
           </div>
 
@@ -172,6 +172,9 @@ export function ReviewStep({
                 <ShieldCheck className="w-3.5 h-3.5 text-[#357a64]" />
                 <span>Privacy agreement: <strong className="text-[#252b28] dark:text-[var(--ink)]">{data.termsPrivacyAccepted ? 'Accepted (v1)' : 'Required'}</strong></span>
               </p>
+              <button type="button" className="text-button" onClick={() => onEditStep('consent')}>
+                Review privacy and research choices
+              </button>
               <p>Research consent: <strong className="text-[#252b28] dark:text-[var(--ink)]">{researchText}</strong></p>
             </div>
           </div>
@@ -185,7 +188,7 @@ export function ReviewStep({
 
         <div className="flex items-center gap-2 text-xs text-[#536e61] dark:text-[var(--muted-text)]">
           <Info className="w-4 h-4 text-[#357a64] shrink-0" />
-          <span>Saved atomically to your encrypted account record. No health answers are stored in browser storage.</span>
+          <span>Review your answers before submitting. You can change your research choice without changing your tracking preferences.</span>
         </div>
       </div>
     </OnboardingLayout>

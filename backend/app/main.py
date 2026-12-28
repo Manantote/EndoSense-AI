@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.core.calendar_day import offset_minutes
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,14 +47,26 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key", "X-UTC-Offset-Minutes"],
     )
 
     @app.middleware("http")
     async def request_id_and_cache_headers(request: Request, call_next):
-        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request_id = str(uuid.uuid4())
         request.state.request_id = request_id
-        response = await call_next(request)
+        try:
+            offset = int(request.headers.get("X-UTC-Offset-Minutes", "0"))
+            if not -720 <= offset <= 840:
+                raise ValueError
+        except ValueError:
+            return JSONResponse(status_code=422, content=error_envelope(
+                "invalid_offset", "Check your device time zone.", request_id,
+            ))
+        token = offset_minutes.set(offset)
+        try:
+            response = await call_next(request)
+        finally:
+            offset_minutes.reset(token)
         response.headers["X-Request-ID"] = request_id
         if request.url.path.startswith("/api/v1/") and not request.url.path.endswith("/health"):
             response.headers["Cache-Control"] = "private, no-store"
@@ -73,11 +86,27 @@ def create_app() -> FastAPI:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
-        # Return field names & messages without echoing submitted sensitive values
-        safe_issues = [
-            f"{'.'.join(str(loc) for loc in err.get('loc', []))}: {err.get('msg', 'invalid')}"
-            for err in exc.errors()
-        ]
+        # Never interpolate validation messages, submitted keys, or values.
+        fields = {
+            "answers", "skipped_question_ids", "display_name", "age_years", "date_of_birth",
+            "height_cm", "weight_kg", "goal_preference", "schema_version", "questionnaire_version",
+            "start_date", "end_date", "log_date", "last_period_start_date", "usual_flow",
+            "symptoms", "pelvic_pain", "fatigue", "bleeding", "medication_taken", "fatigue_level",
+            "daily_impact", "policy_version", "terms_privacy_accepted", "kind", "timezone",
+        }
+        safe_issues = []
+        for error in exc.errors()[:5]:
+            loc = error.get("loc", ())
+            field = loc[1] if len(loc) > 1 and loc[1] in fields else "form"
+            hint = "Check the entered value."
+            if error["type"] == "missing":
+                hint = "This field is required."
+            elif error["type"] == "extra_forbidden":
+                hint = "Remove unsupported fields."
+            elif error["type"] == "invalid_answer":
+                field = "answers"
+                hint = error["ctx"]["hint"]  # fixed, server-defined text only
+            safe_issues.append(f"{field}: {hint}")
         return JSONResponse(
             status_code=422,
             content=error_envelope(

@@ -77,6 +77,7 @@ export interface ProfileDto {
 }
 
 export interface OnboardingDraftDto {
+  compatible: boolean
   exists: boolean
   current_step: string | null
   questionnaire_version: string | null
@@ -224,6 +225,7 @@ export function createApiClient(owner: string, onExpired: () => void) {
   async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
     const { access_token: token } = await sessionFor(owner, onExpired)
     const headers = new Headers(init.headers)
+    headers.set('X-UTC-Offset-Minutes', String(-new Date().getTimezoneOffset()))
     headers.set('Authorization', `Bearer ${token}`)
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
@@ -325,6 +327,10 @@ export function createApiClient(owner: string, onExpired: () => void) {
           source: 'patient_reported',
         }),
       }),
+    getResearchStatus: () => request<{
+      decision: ConsentDto['decision'] | 'unanswered' | 'unconfirmed'
+      eligible: boolean
+    }>('/patient/consents/research/current'),
     getConsents: (purpose?: ConsentDto['purpose']) =>
       request<ConsentDto[]>(`/patient/consents${purpose ? `?purpose=${encodeURIComponent(purpose)}` : ''}`),
     appendConsent: (payload: {

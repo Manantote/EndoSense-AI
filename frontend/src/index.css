@@ -192,3 +192,9 @@ body{transition:background-color .24s ease,color .24s ease}
   .session-spinner { animation: session-spin 1s linear infinite; }
   @keyframes session-spin { to { transform: rotate(360deg); } }
 }
+
+.research-settings { padding: 1.25rem; margin-block: 1rem; color: var(--ink); border-radius: var(--radius-card, 1.5rem); }
+.research-settings h2 { font-size: 1.125rem; font-weight: 700; }
+.research-settings p { margin-block: .5rem; color: var(--muted-text); }
+.research-settings [role="status"] { color: var(--ink); font-weight: 600; }
+.research-settings button { min-height: 44px; margin-inline-end: .75rem; }

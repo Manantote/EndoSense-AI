@@ -24,6 +24,7 @@ vi.mock('@/services/supabase', () => ({
 const apiMock = vi.hoisted(() => ({
   getMe: vi.fn(),
   getProfile: vi.fn(),
+  getResearchStatus: vi.fn().mockResolvedValue({ decision: 'unanswered', eligible: false }),
   getOnboardingDraft: vi.fn(),
   saveOnboardingDraft: vi.fn(),
   completeOnboarding: vi.fn(),
@@ -85,6 +86,13 @@ describe('Supabase authentication flows', () => {
     render(<App />)
   }
 
+  it('blocks an incompatible saved version without resaving it', async () => {
+    apiMock.getOnboardingDraft.mockResolvedValueOnce({ exists: true, questionnaire_version: 'legacy' })
+    restoreSetup()
+    await screen.findByText('Saved setup needs review')
+    expect(apiMock.saveOnboardingDraft).not.toHaveBeenCalled()
+  })
+
   it('queues checkpoints and uses the last confirmed revision', async () => {
     let finish!: (value: unknown) => void
     apiMock.saveOnboardingDraft.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
@@ -103,7 +111,7 @@ describe('Supabase authentication flows', () => {
 
   it('reconciles a lost completion response without a second submission', async () => {
     apiMock.getOnboardingDraft.mockResolvedValueOnce({
-      exists: true, current_step: 'review', goal_preference: 'both',
+      exists: true, questionnaire_version: 'v1', schema_version: 'v1', current_step: 'review', goal_preference: 'both',
       answers: { draft_terms_privacy_accepted: true, draft_display_name: 'Mira' },
     })
     apiMock.completeOnboarding.mockReset().mockRejectedValueOnce(new TypeError('response lost'))
@@ -116,7 +124,7 @@ describe('Supabase authentication flows', () => {
   })
 
   it('keeps edits on token renewal and clears them on account switch', async () => {
-    apiMock.getOnboardingDraft.mockResolvedValueOnce({ exists: true, current_step: 'basic', answers: {} })
+    apiMock.getOnboardingDraft.mockResolvedValueOnce({ exists: true, questionnaire_version: 'v1', schema_version: 'v1', current_step: 'basic', answers: {} })
     restoreSetup()
     fireEvent.change(await screen.findByDisplayValue('Mira'), { target: { value: 'Edited name' } })
     act(() => authMock.listener?.('TOKEN_REFRESHED', sessionFor()))
@@ -136,7 +144,7 @@ describe('Supabase authentication flows', () => {
     apiMock.getMe.mockResolvedValueOnce({ user_id: 'other', onboarding_status: 'not_started' })
     act(() => publishSession(sessionFor('other')))
     await screen.findByRole('button', { name: /Get Started/i })
-    await act(async () => finish({ exists: true, current_step: 'basic', answers: {} }))
+    await act(async () => finish({ exists: true, questionnaire_version: 'v1', schema_version: 'v1', current_step: 'basic', answers: {} }))
     expect(screen.getByRole('button', { name: /Get Started/i })).toBeInTheDocument()
   })
 

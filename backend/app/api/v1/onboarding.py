@@ -7,6 +7,7 @@ import hashlib
 import json
 from datetime import datetime
 
+from pydantic import ValidationError
 from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies import get_current_user, get_user_db
@@ -39,6 +40,25 @@ def _canonical_request_hash(payload: OnboardingCompleteRequest) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _compatible(row: dict) -> bool:
+    try:
+        OnboardingDraftUpsertRequest(
+            step=row.get("current_step"), questionnaire_version=row.get("questionnaire_version"),
+            schema_version=row.get("schema_version"), answers=row.get("answers"),
+            skipped_question_ids=row.get("skipped_question_ids"), goal_preference=row.get("goal_preference"),
+        )
+    except ValidationError:
+        return False
+    return True
+
+
+async def _check_existing(db: SupabaseRestClient, owner: dict) -> dict | None:
+    rows = await db.select("onboarding_drafts", params={**owner, "limit": "1"})
+    if rows and not _compatible(rows[0]):
+        raise ApiError(409, "incompatible_draft", "This saved version needs review before continuing.")
+    return rows[0] if rows else None
+
+
 @router.get(
     "/onboarding",
     response_model=OnboardingDraftResponse,
@@ -57,6 +77,7 @@ async def get_onboarding_draft(
     row = rows[0]
     return OnboardingDraftResponse(
         exists=True,
+        compatible=_compatible(row),
         current_step=row.get("current_step"),
         questionnaire_version=row.get("questionnaire_version"),
         schema_version=row.get("schema_version"),
@@ -88,6 +109,7 @@ async def save_onboarding_draft(
             # A concurrent first save conflicts with the existing primary key.
             draft_row = await db.insert("onboarding_drafts", payload=body)
         else:
+            await _check_existing(db, owner)
             rows = await db.update(
                 "onboarding_drafts",
                 filters={**owner, "updated_at": f"eq.{payload.expected_updated_at.isoformat()}"},
@@ -133,13 +155,10 @@ async def _complete_once(
         "user_id": f"eq.{current_user.user_id}", "select": "idempotency_key",
         "order": "created_at.asc", "limit": "1",
     })
-    if not previous and "expected_updated_at" in payload.model_fields_set:
-        # Preserve compatibility with older completion clients that omit the field.
-        drafts = await db.select("onboarding_drafts", params={
-            "user_id": f"eq.{current_user.user_id}", "select": "updated_at", "limit": "1",
-        })
-        revision = datetime.fromisoformat(drafts[0]["updated_at"]) if drafts else None
-        if revision != payload.expected_updated_at:
+    if not previous:
+        draft = await _check_existing(db, {"user_id": f"eq.{current_user.user_id}"})
+        revision = datetime.fromisoformat(draft["updated_at"]) if draft else None
+        if "expected_updated_at" in payload.model_fields_set and revision != payload.expected_updated_at:
             raise ApiError(409, "stale_draft", "Setup changed elsewhere. Reload before continuing.")
     operation_key = previous[0]["idempotency_key"] if previous else "initial-onboarding-v1"
     rpc_result = await db.rpc(

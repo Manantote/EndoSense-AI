@@ -33,7 +33,7 @@
 | `GET /api/v1/patient/onboarding` | Bearer JWT | Retrieve saved server-side onboarding draft | `200`, `401` |
 | `PUT /api/v1/patient/onboarding` | Bearer JWT | Save a versioned onboarding checkpoint | `200`, `401`, `409`, `422` |
 | `POST /api/v1/patient/onboarding/complete` | Bearer JWT | Atomic & idempotent final onboarding transaction | `200`, `400`, `401`, `409`, `422` |
-| `POST /api/v1/questionnaires` | Bearer JWT | Submit immutable versioned questionnaire | `201`, `401`, `409`, `422` |
+| `POST /api/v1/questionnaires` | Bearer JWT | Submit basic_onboarding v1 only | `201`, `401`, `409`, `422` |
 | `GET /api/v1/questionnaires?kind=&limit=&offset=` | Bearer JWT | List own questionnaire history | `200`, `401` |
 | `GET /api/v1/questionnaires/{id}` | Bearer JWT | Read single owned questionnaire | `200`, `401`, `404` |
 | `GET /api/v1/patient/daily-logs?from=&to=&limit=&offset=` | Bearer JWT | Read own daily logs (sparse local calendar dates) | `200`, `400`, `401` |
@@ -43,6 +43,14 @@
 | `GET /api/v1/patient/consents?purpose=&limit=&offset=` | Bearer JWT | Read append-only consent & withdrawal history | `200`, `401` |
 | `POST /api/v1/patient/consents` | Bearer JWT | Append new versioned consent choice | `201`, `401`, `409`, `422` |
 | `GET /api/v1/patient/wearables?from=&to=&limit=&offset=` | Bearer JWT | Read own imported wearable records | `200`, `400`, `401` |
+
+## Patient validation and consent
+
+- New questionnaires support `basic_onboarding` with questionnaire and schema versions `v1`. Read-only history keeps original versions. Daily records use the daily log endpoint. Historical assessment collection awaits an approved definition. Existing v1 skip IDs can include unvisited questions and must not be interpreted as deliberate refusals.
+- Onboarding draft GET includes `compatible`. A false value blocks editing and final submission while preserving the original record. The API validates current answer IDs, unique disjoint skips, parent choices, ranges, duplicate dates and flow values. Draft profile fields stay out of final answers.
+- The browser sends `X-UTC-Offset-Minutes` (minutes east of UTC, −720 through 840). Without it the API uses UTC. This is a calendar convention for input validation only. The hosted onboarding wrapper uses the browser-supplied time zone when PostgreSQL recognizes it, with UTC as fallback. The setting is scoped to the function call.
+- Research permission requires a unique latest research grant under policy `v1`, ordered by server capture time. Missing, ambiguous, declined, withdrawn, unknown-version and unavailable decisions do not establish permission. Withdrawal appends a research event, independent of report sharing and ordinary access. Never infer permission from a draft. No export or research process is enabled by this endpoint.
+- The hosted database uses `supabase/review/task7_patient_safeguards.sql` followed by `supabase/review/task7_calendar.sql`, applied manually. It limits patient reads to owned, recorded, non-demo descriptive or statistical summaries without a score. It provides a service-only view of current participants. A future research job must check eligibility at use time. Policy approval, handling prior exports, and approval of any patient-facing output remain team decisions.
 
 ## Saving and retrying patient records
 
@@ -69,7 +77,7 @@ Request:
   "schema_version": "v1",
   "answers": {
     "menarche_age_years": 12,
-    "cycle_regularity": "regular",
+    "cycle_regularity": "Yes",
     "usual_period_duration_category": "5 days"
   },
   "skipped_question_ids": ["usual_cycle_length_days"],

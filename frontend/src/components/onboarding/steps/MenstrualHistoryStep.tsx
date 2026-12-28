@@ -48,7 +48,7 @@ export function MenstrualHistoryStep({
           {/* Age at first period */}
           <div className="space-y-1.5">
             <label htmlFor="first-period-age" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              Age at first period <span className="text-[#b77382]">*</span>
+              Age at first period (Optional)
             </label>
             <input
               id="first-period-age"
@@ -68,7 +68,7 @@ export function MenstrualHistoryStep({
           {/* Last period start date */}
           <div className="space-y-1.5">
             <label htmlFor="last-period-date" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              When did your last period start? <span className="text-[#b77382]">*</span>
+              When did your last period start? (Optional)
             </label>
             <input
               id="last-period-date"
@@ -85,7 +85,7 @@ export function MenstrualHistoryStep({
           {/* Period duration */}
           <div className="space-y-1.5">
             <label htmlFor="period-duration" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              How long does your period last? <span className="text-[#b77382]">*</span>
+              How long does your period last? (Optional)
             </label>
             <div className="relative">
               <select
@@ -111,7 +111,7 @@ export function MenstrualHistoryStep({
           {/* Cycle regularity */}
           <div className="space-y-1.5">
             <label htmlFor="periods-regular" className="block text-xs font-semibold text-[#252b28] dark:text-[var(--ink)]">
-              Are your periods regular? <span className="text-[#b77382]">*</span>
+              Are your periods regular? (Optional)
             </label>
             <div className="relative">
               <select

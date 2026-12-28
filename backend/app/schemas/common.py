@@ -92,10 +92,16 @@ GOAL_MAP: dict[str, GoalPreference] = {
 }
 
 
+def _label(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Expected text.")
+    return value.strip().lower()
+
+
 def normalize_bleeding(value: str | None) -> BleedingLevel | None:
     if value is None:
         return None
-    normalized = BLEEDING_MAP.get(value.strip().lower())
+    normalized = BLEEDING_MAP.get(_label(value))
     if normalized is None:
         raise ValueError(
             "Invalid bleeding value. Allowed: none, spotting, light, moderate (or Medium), heavy."
@@ -115,7 +121,7 @@ def normalize_cycle_flow(value: str | None) -> CycleFlowLevel | None:
 def normalize_fatigue_level(value: str | None) -> FatigueLevel | None:
     if value is None:
         return None
-    normalized = FATIGUE_MAP.get(value.strip().lower())
+    normalized = FATIGUE_MAP.get(_label(value))
     if normalized is None:
         raise ValueError("Invalid fatigue_level. Allowed: none, mild, moderate, severe.")
     return normalized
@@ -124,7 +130,7 @@ def normalize_fatigue_level(value: str | None) -> FatigueLevel | None:
 def normalize_daily_impact(value: str | None) -> DailyImpact | None:
     if value is None:
         return None
-    normalized = IMPACT_MAP.get(value.strip().lower())
+    normalized = IMPACT_MAP.get(_label(value))
     if normalized is None:
         raise ValueError(
             "Invalid daily_impact. Allowed: none, a_little (or 'A little'), some, a_lot (or 'A lot')."
@@ -135,7 +141,7 @@ def normalize_daily_impact(value: str | None) -> DailyImpact | None:
 def normalize_medication_taken(value: str | None) -> MedicationTaken | None:
     if value is None:
         return None
-    normalized = MEDICATION_MAP.get(value.strip().lower())
+    normalized = MEDICATION_MAP.get(_label(value))
     if normalized is None:
         raise ValueError(
             "Invalid medication_taken. Allowed: yes, no, prefer_not_to_answer."
@@ -146,12 +152,14 @@ def normalize_medication_taken(value: str | None) -> MedicationTaken | None:
 def normalize_symptoms(values: list[str] | None) -> list[SymptomCode] | None:
     if values is None:
         return None
+    if not isinstance(values, list):
+        raise ValueError("Expected a list.")
     result: list[SymptomCode] = []
     seen: set[str] = set()
     for raw in values:
-        code = SYMPTOM_MAP.get(raw.strip().lower())
+        code = SYMPTOM_MAP.get(_label(raw))
         if code is None:
-            raise ValueError(f"Unsupported symptom value: {raw!r}.")
+            raise ValueError("Choose a supported symptom.")
         if code not in seen:
             seen.add(code)
             result.append(code)
@@ -161,7 +169,7 @@ def normalize_symptoms(values: list[str] | None) -> list[SymptomCode] | None:
 def normalize_goal(value: str | None) -> GoalPreference | None:
     if value is None:
         return None
-    normalized = GOAL_MAP.get(value.strip().lower())
+    normalized = GOAL_MAP.get(_label(value))
     if normalized is None:
         raise ValueError(
             "Invalid goal_preference. Allowed: tracking, assessment, both."

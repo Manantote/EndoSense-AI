@@ -1,3 +1,4 @@
+import { ResearchSettings } from '@/components/dashboard/ResearchSettings'
 import { SignOutButton } from '@/components/auth/SignOutButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
@@ -468,6 +469,7 @@ export function Dashboard({ apiClient }: { apiClient: PatientApi }) {
             </motion.div>
           )}
 
+          <ResearchSettings api={apiClient} />
           <footer className="dashboard-footer">
             <span>EndoSense AI · Authenticated account</span>
             <span>For monitoring only. This is not a diagnosis or medical advice.</span>

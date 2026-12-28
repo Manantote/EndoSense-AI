@@ -109,3 +109,49 @@ def test_cycle_and_questionnaire_date_validation():
             questionnaire_version="v1",
             answers={"q1": True},
         )
+
+
+@pytest.mark.parametrize("answers,skips", [
+    ({"cycle_regularity": "Yes"}, ["cycle_regularity"]),
+    ({"cycle_regularity": "Yes"}, ["usual_flow", "usual_flow"]),
+    ({"cycle_regularity": "Yes"}, ["unknown"]),
+    ({"onboarding_skipped_all_optional": True, "usual_flow": "light"}, []),
+    ({"usual_cycle_length_days": 28, "cycle_regularity": "No"}, []),
+    ({"cycle_regularity": "Sometimes", "usual_cycle_length_days": 91}, []),
+    ({"menarche_age_years": 6}, []), ({"menarche_age_years": 26}, []),
+    ({"menarche_age_years": True}, []), ({"menarche_age_years": 12.5}, []),
+    ({"usual_period_duration_category": "unknown"}, []),
+    ({"diagnosed_conditions_detail": "fictional", "has_diagnosed_condition": "No"}, []),
+    ({"medications_detail": "fictional"}, []),
+    ({"family_history_detail": "fictional"}, []),
+    ({"reproductive_stage": []}, []),
+    ({"last_period_start_date": "2026-02-30"}, []),
+])
+def test_consistent_questionnaire_rejections(answers, skips):
+    from app.schemas.onboarding import OnboardingDraftUpsertRequest
+    for model, extra in [
+        (OnboardingDraftUpsertRequest, {"step": "health"}),
+        (OnboardingCompleteRequest, dict(display_name="Fictional", goal_preference="both",
+                                        terms_privacy_accepted=True, idempotency_key="fictional-key")),
+        (QuestionnaireCreateRequest, dict(kind="basic_onboarding", questionnaire_version="v1")),
+    ]:
+        with pytest.raises(ValidationError):
+            model(answers=answers, skipped_question_ids=skips, **extra)
+
+
+def test_answer_copy_consistency():
+    base = dict(display_name="Fictional", goal_preference="both", terms_privacy_accepted=True,
+                idempotency_key="fictional-key",
+                answers={"usual_flow": "moderate", "last_period_start_date": "2026-01-02"})
+    model = OnboardingCompleteRequest(**base, usual_flow="Medium")
+    assert model.last_period_start_date == date(2026, 1, 2)
+    for mismatch in ({"usual_flow": "Heavy"}, {"last_period_start_date": "2026-01-03"}):
+        with pytest.raises(ValidationError):
+            OnboardingCompleteRequest(**base, **mismatch)
+
+
+def test_postgrest_detail_is_not_returned():
+    import httpx
+    from app.services.supabase_client import map_postgrest_error
+    error = map_postgrest_error(httpx.Response(400, json={"code": "23514", "message": "private text"}))
+    assert "private text" not in error.message
