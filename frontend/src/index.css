@@ -159,3 +159,36 @@ body{transition:background-color .24s ease,color .24s ease}
 
 .auth-notice-success{background:#e6f3e9;color:#214d38}
 .dark .auth-notice-success{background:#294638;color:#c7ead1}
+
+/* Account actions reuse the current glass surfaces and theme tokens. */
+.session-action { position: relative; }
+.session-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--soft-border);
+  color: var(--ink); background: var(--surface); font: inherit; font-weight: 600;
+}
+.session-button:hover { background: var(--accent); }
+.session-action button:disabled { cursor: progress; }
+.session-error { font-size: .875rem; line-height: 1.5; color: var(--ink); margin: .5rem 0; }
+.session-mobile { display: none; }
+.setup-session { position: relative; }
+.setup-actions { position: absolute; top: 12px; right: 16px; z-index: 3; }
+.setup-session > .min-h-screen { padding-top: max(72px, 5vh); }
+.setup-actions .session-error, .session-mobile .session-error {
+  position: absolute; top: 100%; right: 0; width: min(18rem, 85vw); padding: 1rem;
+  background: var(--solid-card); border: 1px solid var(--soft-border); border-radius: 1rem;
+  box-shadow: var(--shadow); z-index: 5; color: var(--ink);
+}
+.account-retry { margin: 1rem; padding: 2rem; max-width: 28rem; border-radius: 1.5rem; text-align: center; color: var(--ink); }
+.account-retry .session-action { margin-top: .75rem; }
+@media (max-width: 800px) {
+  .session-mobile { display: block; z-index: 5; }
+  .session-mobile .session-button { width: 44px; padding: 0; }
+  .session-mobile .session-button span { display: none; }
+  .dashboard-header { flex-wrap: wrap; }
+  .header-tools { margin-left: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-spinner { animation: session-spin 1s linear infinite; }
+  @keyframes session-spin { to { transform: rotate(360deg); } }
+}

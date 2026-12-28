@@ -9,7 +9,7 @@ import { HealthQuestionsStep } from '@/components/onboarding/steps/HealthQuestio
 import { GoalSelectionStep } from '@/components/onboarding/steps/GoalSelectionStep'
 import { ReviewStep } from '@/components/onboarding/steps/ReviewStep'
 import { CompleteStep } from '@/components/onboarding/steps/CompleteStep'
-import { apiClient, ApiClientError } from '@/services/apiClient'
+import { type PatientApi, ApiClientError } from '@/services/apiClient'
 import { useAuth } from '@/providers/auth-context'
 import {
   initialOnboardingData,
@@ -115,12 +115,14 @@ const VALID_DRAFT_STEPS: OnboardingStepId[] = [
   'welcome', 'about', 'consent', 'basic', 'menstrual', 'health', 'goals', 'review',
 ]
 
-export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
+export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
   const navigate = useNavigate()
   const { user } = useAuth()
   const [step, setStep] = useState<OnboardingStepId>('welcome')
   const [data, setData] = useState<OnboardingData>(initialOnboardingData)
   const [errors, setErrors] = useState<Partial<Record<keyof OnboardingData, string>>>({})
+  const [draftFailed, setDraftFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [loadingDraft, setLoadingDraft] = useState(true)
   const [draftNotice, setDraftNotice] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -129,13 +131,11 @@ export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
   const saveSeqRef = useRef(0)
   const idempotencyKeyRef = useRef<string | null>(null)
 
-  // Hydrate server-side onboarding draft (replaces sessionStorage/localStorage)
+  // The protected route remounts on account changes. A token refresh must not reset edits.
+  const [initialName] = useState(() => user?.user_metadata?.preferred_name)
   useEffect(() => {
     let active = true
-    const preferredName =
-      typeof user?.user_metadata?.preferred_name === 'string'
-        ? user.user_metadata.preferred_name.trim()
-        : ''
+    const preferredName = typeof initialName === 'string' ? initialName.trim() : ''
 
     void apiClient
       .getOnboardingDraft()
@@ -157,9 +157,7 @@ export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
         }
       })
       .catch(() => {
-        if (active && preferredName) {
-          setData(prev => ({ ...prev, fullName: prev.fullName || preferredName }))
-        }
+        if (active) setDraftFailed(true)
       })
       .finally(() => {
         if (active) setLoadingDraft(false)
@@ -168,7 +166,7 @@ export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
     return () => {
       active = false
     }
-  }, [user?.id, user?.user_metadata])
+  }, [apiClient, attempt, initialName])
 
   const persistCheckpoint = (nextStep: OnboardingStepId, snapshot: OnboardingData) => {
     if (nextStep === 'complete') return
@@ -299,7 +297,6 @@ export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
         last_period_start_date: data.lastPeriodDate.trim() || null,
         usual_flow: data.flowLevel ? data.flowLevel.toLowerCase() : null,
       })
-      onCompleted?.()
       setStep('complete')
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -312,6 +309,19 @@ export function OnboardingFlow({ onCompleted }: { onCompleted?: () => void }) {
     }
   }
 
+  if (draftFailed) {
+    return <main className="route-loading">
+      <section className="glass account-retry">
+        <h1>Could not load your progress</h1>
+        <p role="alert">Check your connection and retry before continuing.</p>
+        <button className="primary-button" onClick={() => {
+          setDraftFailed(false)
+          setLoadingDraft(true)
+          setAttempt(value => value + 1)
+        }}>Retry</button>
+      </section>
+    </main>
+  }
   if (loadingDraft) {
     return (
       <main className="route-loading" role="status">

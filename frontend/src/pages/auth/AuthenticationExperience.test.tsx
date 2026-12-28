@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/App'
 
@@ -38,10 +38,7 @@ vi.mock('@/services/apiClient', async importOriginal => {
   const actual = await importOriginal<typeof import('@/services/apiClient')>()
   return {
     ...actual,
-    apiClient: {
-      ...actual.apiClient,
-      ...apiMock,
-    },
+    createApiClient: () => apiMock,
   }
 })
 
@@ -81,6 +78,63 @@ describe('Supabase authentication flows', () => {
     sessionStorage.clear()
   })
   afterEach(cleanup)
+
+  function restoreSetup() {
+    history.pushState({}, '', '/onboarding')
+    authMock.getSession.mockResolvedValue({ data: { session: sessionFor() }, error: null })
+    render(<App />)
+  }
+
+  it('keeps edits on token renewal and clears them on account switch', async () => {
+    apiMock.getOnboardingDraft.mockResolvedValueOnce({ exists: true, current_step: 'basic', answers: {} })
+    restoreSetup()
+    fireEvent.change(await screen.findByDisplayValue('Mira'), { target: { value: 'Edited name' } })
+    act(() => authMock.listener?.('TOKEN_REFRESHED', sessionFor()))
+    expect(screen.getByDisplayValue('Edited name')).toBeInTheDocument()
+    expect(apiMock.getOnboardingDraft).toHaveBeenCalledTimes(1)
+    apiMock.getMe.mockResolvedValueOnce({ user_id: 'other', onboarding_status: 'not_started' })
+    act(() => publishSession(sessionFor('other')))
+    expect(screen.queryByDisplayValue('Edited name')).toBeNull()
+    expect(await screen.findByRole('button', { name: /Get Started/i })).toBeInTheDocument()
+  })
+
+  it('ignores a delayed draft from a previous account', async () => {
+    let finish!: (draft: unknown) => void
+    apiMock.getOnboardingDraft.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    restoreSetup()
+    await waitFor(() => expect(apiMock.getOnboardingDraft).toHaveBeenCalled())
+    apiMock.getMe.mockResolvedValueOnce({ user_id: 'other', onboarding_status: 'not_started' })
+    act(() => publishSession(sessionFor('other')))
+    await screen.findByRole('button', { name: /Get Started/i })
+    await act(async () => finish({ exists: true, current_step: 'basic', answers: {} }))
+    expect(screen.getByRole('button', { name: /Get Started/i })).toBeInTheDocument()
+  })
+
+  it('blocks mismatched accounts and unavailable drafts until retry succeeds', async () => {
+    apiMock.getMe.mockResolvedValueOnce({ user_id: 'other', onboarding_status: 'completed' })
+    apiMock.getOnboardingDraft.mockRejectedValueOnce(new Error())
+    restoreSetup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await screen.findByText(/retry before continuing/i)
+    expect(apiMock.saveOnboardingDraft).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByRole('button', { name: /Get Started/i })
+  })
+
+  it('prevents duplicate logout and lets the user retry on failure', async () => {
+    let finish!: (result: unknown) => void
+    authMock.signOut.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    restoreSetup()
+    const button = await screen.findByRole('button', { name: 'Sign out' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(button).toBeDisabled()
+    expect(authMock.signOut).toHaveBeenCalledTimes(1)
+    finish({ error: new Error() })
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry sign out' }))
+    await screen.findByLabelText('Email address')
+    expect(location.pathname).toBe('/auth/sign-in')
+  })
 
   it('signs in, animates only with a session, and routes to database-backed onboarding', async () => {
     authMock.signInWithPassword.mockImplementation(async () => {

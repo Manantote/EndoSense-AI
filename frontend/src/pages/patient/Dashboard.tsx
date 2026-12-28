@@ -1,3 +1,4 @@
+import { SignOutButton } from '@/components/auth/SignOutButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
 import {
@@ -23,7 +24,7 @@ import { ReportDialog } from '@/components/dashboard/ReportDialog'
 import { Navigation } from '@/components/navigation/Navigation'
 import { GlassCard } from '@/components/ui/GlassCard'
 import {
-  apiClient,
+  type PatientApi,
   dailyLogDtoToEntry,
   GOAL_LABELS,
   localDateKey,
@@ -123,8 +124,8 @@ function TrendChart({ entries }: { entries: Entry[] }) {
   )
 }
 
-export function Dashboard() {
-  const { user, signOut } = useAuth()
+export function Dashboard({ apiClient }: { apiClient: PatientApi }) {
+  const { user } = useAuth()
   const [profile, setProfile] = useState<ProfileDto | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const [cycles, setCycles] = useState<CycleDto[]>([])
@@ -181,15 +182,7 @@ export function Dashboard() {
     return () => {
       active = false
     }
-  }, [reloadTick])
-
-  const handleSignOut = () => {
-    setProfile(null)
-    setEntries([])
-    setCycles([])
-    setWearables([])
-    void signOut().catch(() => {})
-  }
+  }, [apiClient, reloadTick])
 
   const save = async (entry: Entry) => {
     const updated = await apiClient.upsertDailyLog(entry.date, entry)
@@ -249,7 +242,7 @@ export function Dashboard() {
       <div className="ambient" aria-hidden="true" />
       <a className="skip-link" href="#main">Skip to main content</a>
       <div className="dashboard-layout">
-        <Navigation onSignOut={handleSignOut} />
+        <Navigation />
         <main id="main" className="main-content">
           <header className="dashboard-header">
             <div>
@@ -267,6 +260,7 @@ export function Dashboard() {
             <div className="header-tools">
               <div className="date-chip"><CalendarDays size={16} />{format(today, 'EEEE, d MMMM')}</div>
               <ThemeControl />
+              <SignOutButton placement="mobile" />
               <div className="avatar" aria-label={`Profile: ${displayName}`}>{avatarLetter}</div>
             </div>
           </header>

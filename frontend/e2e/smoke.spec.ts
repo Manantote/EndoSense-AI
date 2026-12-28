@@ -1,3 +1,4 @@
+import { mockPatientApi } from './patient-api'
 import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
@@ -126,8 +127,9 @@ test('authentication forms, route protection, and mocked Auth outcomes', async (
   await expect(page.getByText('SIGNED IN')).toBeVisible()
   await expect(page.getByText('Your session is confirmed.')).toBeVisible()
   await shot(page, 'success-confirmed')
+  await mockPatientApi(page, 'fictional-user-01')
   await page.getByRole('button', { name: 'Continue to secure setup' }).click()
-  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Get Started/i })).toBeVisible()
 })
 
 test('authentication layout fits desktop, tablet, mobile, and reduced motion', async ({ page }) => {

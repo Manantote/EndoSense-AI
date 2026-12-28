@@ -1,4 +1,5 @@
-import { Activity, CalendarDays, CircleHelp, FileText, HeartPulse, LayoutDashboard, LogOut, Settings2, Watch, type LucideIcon } from 'lucide-react'
+import { SignOutButton } from '@/components/auth/SignOutButton'
+import { Activity, CalendarDays, CircleHelp, FileText, HeartPulse, LayoutDashboard, Settings2, Watch, type LucideIcon } from 'lucide-react'
 
 const items: { label: string; icon: LucideIcon; target?: string }[] = [
   { label: 'Overview', icon: LayoutDashboard, target: 'overview' },
@@ -9,7 +10,7 @@ const items: { label: string; icon: LucideIcon; target?: string }[] = [
   { label: 'Settings', icon: Settings2 },
 ]
 
-export function Navigation({ onSignOut }: { onSignOut?: () => void }) {
+export function Navigation() {
   const go = (target?: string) => {
     if (target) {
       document.getElementById(target)?.scrollIntoView({
@@ -40,12 +41,7 @@ export function Navigation({ onSignOut }: { onSignOut?: () => void }) {
               {!target && <small>Soon</small>}
             </button>
           ))}
-          {onSignOut && (
-            <button className="nav-item" type="button" onClick={onSignOut}>
-              <LogOut size={18} strokeWidth={1.8} />
-              <span>Sign out</span>
-            </button>
-          )}
+          <SignOutButton placement="sidebar" />
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-help">

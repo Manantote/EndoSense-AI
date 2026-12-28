@@ -1,3 +1,4 @@
+import { mockPatientApi } from './patient-api'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const fakeUser = {
@@ -68,10 +69,11 @@ test('login waits for Supabase response, then shows success and protected setup'
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.auth-submit.is-loading')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Welcome, Mira.' })).toBeVisible({ timeout: 5000 })
+  await mockPatientApi(page, fakeUser.id)
   await page.getByRole('button', { name: 'Continue to secure setup' }).click()
-  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Get Started/i })).toBeVisible()
   await page.reload()
-  await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Get Started/i })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/auth\/sign-in$/)
 })
@@ -120,4 +122,24 @@ test('password recovery sends a redirect to the reset route and expired callback
   await expect(page.getByRole('heading', { name: 'This link could not be confirmed.' })).toBeVisible()
   await page.goto('/auth/reset-password')
   await expect(page.getByRole('heading', { name: 'Recovery link unavailable.' })).toBeVisible()
+})
+
+test('dashboard restores the session and supports mobile sign-out', async ({ page }) => {
+  await mockPatientApi(page, fakeUser.id, true)
+  await mockAuth(page, route => route.fulfill({ json: route.request().url().includes('/token') ? fakeSession() : {} }))
+  await page.goto('/dashboard')
+  await page.getByLabel('Email address').fill(fakeUser.email)
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  await expect(page).toHaveURL(/dashboard$/)
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.reload()
+  const logout = page.getByRole('button', { name: 'Sign out of EndoSense' })
+  await expect(logout).toBeInViewport()
+  await logout.click()
+  await expect(page).toHaveURL(/sign-in$/)
+  await page.goto('/dashboard')
+  await expect(page).toHaveURL(/sign-in$/)
 })
