@@ -31,7 +31,7 @@
 | `GET /api/v1/patient/profile` | Bearer JWT | Read own profile & goal preference | `200`, `401`, `404` |
 | `PUT /api/v1/patient/profile` | Bearer JWT | Create/update editable profile fields & goal preference | `200`, `400`, `401`, `422` |
 | `GET /api/v1/patient/onboarding` | Bearer JWT | Retrieve saved server-side onboarding draft | `200`, `401` |
-| `PUT /api/v1/patient/onboarding` | Bearer JWT | Save partial onboarding checkpoint & answers | `200`, `401`, `422` |
+| `PUT /api/v1/patient/onboarding` | Bearer JWT | Save a versioned onboarding checkpoint | `200`, `401`, `409`, `422` |
 | `POST /api/v1/patient/onboarding/complete` | Bearer JWT | Atomic & idempotent final onboarding transaction | `200`, `400`, `401`, `409`, `422` |
 | `POST /api/v1/questionnaires` | Bearer JWT | Submit immutable versioned questionnaire | `201`, `401`, `409`, `422` |
 | `GET /api/v1/questionnaires?kind=&limit=&offset=` | Bearer JWT | List own questionnaire history | `200`, `401` |
@@ -43,6 +43,13 @@
 | `GET /api/v1/patient/consents?purpose=&limit=&offset=` | Bearer JWT | Read append-only consent & withdrawal history | `200`, `401` |
 | `POST /api/v1/patient/consents` | Bearer JWT | Append new versioned consent choice | `201`, `401`, `409`, `422` |
 | `GET /api/v1/patient/wearables?from=&to=&limit=&offset=` | Bearer JWT | Read own imported wearable records | `200`, `400`, `401` |
+
+## Saving and retrying patient records
+
+- Daily log PUT merges supplied fields. Omission preserves the stored value. Explicit null clears it. Zero pain is a recorded answer. A null symptom list means unanswered, while new explicit “None of these” answers use `[]`. Older empty lists may be ambiguous. Empty objects and all-null creates return 422. A patient may clear the last answer on an existing row.
+- Draft PUT saves a full checkpoint. For the first insert send `expected_updated_at: null`. For subsequent saves copy the exact `updated_at` from the latest successful draft GET or PUT. An existing draft cannot be overwritten without its revision. On 409 pause edits and reload the current state. The draft supplies the in-progress step for `/me`.
+- Completion accepts the same revision field. Older clients may omit it on completion. One initial completion per patient is supported. Retrying the same content with a different client key replays the original result. A different payload conflicts. The API echoes the caller's key and uses a stable per-account operation key in the database. New questionnaire versions require a separate workflow.
+- The local API serializes draft creation and completion within one process. The database independently checks draft update timestamps and serializes completion calls using the operation key. A database transaction covering both draft and completion operations is still needed for strict ordering across multiple API workers or direct database writers.
 
 ## Fictional Request / Response Examples
 

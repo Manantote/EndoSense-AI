@@ -23,6 +23,7 @@ class OnboardingDraftUpsertRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    expected_updated_at: datetime | None = None
     step: OnboardingDraftStep
     questionnaire_version: str = Field(default="v1", min_length=1, max_length=50)
     schema_version: str = Field(default="v1", min_length=1, max_length=50)
@@ -52,6 +53,7 @@ class OnboardingCompleteRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    expected_updated_at: datetime | None = None
     idempotency_key: str = Field(min_length=8, max_length=128)
     display_name: str = Field(min_length=1, max_length=80)
     date_of_birth: date | None = None

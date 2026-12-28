@@ -184,8 +184,8 @@ export function Dashboard({ apiClient }: { apiClient: PatientApi }) {
     }
   }, [apiClient, reloadTick])
 
-  const save = async (entry: Entry) => {
-    const updated = await apiClient.upsertDailyLog(entry.date, entry)
+  const save = async (date: string, changes: Partial<Omit<Entry, 'date'>>) => {
+    const updated = await apiClient.upsertDailyLog(date, changes)
     const mapped = dailyLogDtoToEntry(updated)
     setEntries(previous => [...previous.filter(item => item.date !== mapped.date), mapped])
     setSaved(true)

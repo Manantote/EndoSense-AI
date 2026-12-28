@@ -50,3 +50,12 @@ it.each([400, 503])('handles refresh failure %i', async status => {
   await expect(createApiClient('a', expired).getMe()).rejects.toMatchObject({ code: 'refresh_failed' })
   expect(expired).toHaveBeenCalledTimes(status === 400 ? 1 : 0)
 })
+
+it('sends only edited values, including zero, explicit none and deliberate clears', async () => {
+  const api = createApiClient('a', expired)
+  send.mockImplementation(() => new Response('{}'))
+  for (const changes of [{ pain: 0 }, { symptoms: [] }, { symptoms: null }]) {
+    await api.upsertDailyLog('2026-12-19', changes)
+    expect(JSON.parse(send.mock.lastCall![1].body)).toEqual('pain' in changes ? { pelvic_pain: 0 } : changes)
+  }
+})

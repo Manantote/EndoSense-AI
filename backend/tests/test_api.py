@@ -73,12 +73,9 @@ class FakeInMemorySupabase:
             self.store[table].append(row)
             return dict(row)
 
-        if table == "onboarding_drafts" and on_conflict == "user_id" and merge_duplicates:
-            for existing in self.store[table]:
-                if existing["user_id"] == self.user_id:
-                    existing.update(row)
-                    existing["updated_at"] = NOW_ISO
-                    return dict(existing)
+        if table == "onboarding_drafts":
+            if any(item["user_id"] == self.user_id for item in self.store[table]):
+                raise ApiError(409, "conflict", "Draft already exists.")
             row.setdefault("created_at", NOW_ISO)
             row["updated_at"] = NOW_ISO
             self.store[table].append(row)
@@ -121,6 +118,10 @@ class FakeInMemorySupabase:
         updated = []
         for existing in self.store[table]:
             if existing.get("user_id") == self.user_id:
+                if "log_date" in filters and filters["log_date"] != "eq." + existing["log_date"]:
+                    continue
+                if "updated_at" in filters and filters["updated_at"] != "eq." + existing["updated_at"]:
+                    continue
                 existing.update(payload)
                 existing["updated_at"] = NOW_ISO
                 updated.append(dict(existing))
@@ -343,6 +344,10 @@ def test_full_fictional_patient_workflow_and_isolation():
         "last_period_start_date": "2026-12-05",
         "usual_flow": "Medium",
     }
+    stale = dict(payload, expected_updated_at="2020-01-01T00:00:00Z")
+    assert client.post("/api/v1/patient/onboarding/complete", json=stale).status_code == 409
+    assert not store["questionnaires"]
+    payload["expected_updated_at"] = draft.json()["updated_at"]
     done_1 = client.post("/api/v1/patient/onboarding/complete", json=payload)
     assert done_1.status_code == 200
     assert done_1.json()["replayed"] is False
@@ -354,6 +359,14 @@ def test_full_fictional_patient_workflow_and_isolation():
     assert done_2.json()["questionnaire_id"] == done_1.json()["questionnaire_id"]
     assert len(store["questionnaires"]) == 1
     assert len(store["consent_records"]) == 2
+
+    # A remount or another tab may generate a fresh client key.
+    replay = client.post("/api/v1/patient/onboarding/complete", json=dict(payload, idempotency_key="new-tab-retry"))
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    assert replay.json()["questionnaire_id"] == done_1.json()["questionnaire_id"]
+    assert len(store["onboarding_submissions"]) == 1
+    assert len(store["consent_records"]) == 2
+    assert client.put("/api/v1/patient/onboarding", json={"step": "basic"}).status_code == 409
 
     # 5. Reuse same idempotency key with different data -> 409 conflict
     tampered = dict(payload, goal_preference="tracking")
@@ -430,3 +443,33 @@ def test_full_fictional_patient_workflow_and_isolation():
     assert client.get("/api/v1/patient/consents").json() == []
     assert client.get(f"/api/v1/questionnaires/{q_id}").status_code == 404
     assert client.get("/api/v1/questionnaires").json() == []
+
+
+def test_partial_daily_edit_preserves_omissions_and_explicit_clears():
+    client = _make_client(_new_store(), {"id": USER_A})
+    path = "/api/v1/patient/daily-logs/2026-12-19"
+    assert client.put(path, json={}).status_code == 422
+    assert client.put(path, json={"symptoms": None}).status_code == 422
+    entry = {"fatigue": 7, "period_started": False, "symptoms": ["Bloating"], "pelvic_pain": 4}
+    first = client.put(path, json=entry).json()
+    edited = client.put(path, json={"pelvic_pain": 0}).json()
+    assert edited["id"] == first["id"]
+    assert edited["fatigue"] == 7 and edited["period_started"] is False
+    assert edited["pelvic_pain"] == 0 and edited["symptoms"] == ["bloating"]
+    for value in ([], None):
+        changed = client.put(path, json={"symptoms": value}).json()
+        assert changed["symptoms"] == value and changed["pelvic_pain"] == 0
+        assert client.get("/api/v1/patient/daily-logs").json()[0]["symptoms"] == value
+
+
+def test_draft_rejects_stale_checkpoints():
+    client = _make_client(_new_store(), {"id": USER_A})
+    path = "/api/v1/patient/onboarding"
+    draft = client.put(path, json={"step": "basic"}).json()
+    assert client.put(path, json={"step": "about"}).status_code == 409
+    update = {"step": "health", "expected_updated_at": draft["updated_at"]}
+    assert client.put(path, json=update).status_code == 200
+    stale = {"step": "basic", "expected_updated_at": "2020-01-01T00:00:00Z"}
+    assert client.put(path, json=stale).status_code == 409
+    assert client.get(path).json()["current_step"] == "health"
+    assert client.get("/api/v1/me").json()["onboarding_status"] == "in_progress"

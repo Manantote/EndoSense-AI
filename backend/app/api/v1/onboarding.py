@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies import get_current_user, get_user_db
+from app.core.errors import ApiError
 from app.core.security import AuthenticatedUser
 from app.schemas.onboarding import (
     OnboardingCompleteRequest,
@@ -20,9 +23,18 @@ from app.services.supabase_client import SupabaseRestClient
 router = APIRouter(prefix="/patient", tags=["Onboarding"])
 
 
+# Bound memory while serializing draft creation with completion in this API process.
+# Conditional updates and the RPC's user-scoped lock also work across workers.
+_locks = [asyncio.Lock() for _ in range(128)]
+
+
+def _write_lock(user: AuthenticatedUser) -> asyncio.Lock:
+    return _locks[hash(user.user_id) % len(_locks)]
+
+
 def _canonical_request_hash(payload: OnboardingCompleteRequest) -> str:
     """Compute a deterministic SHA-256 hash of the onboarding submission body."""
-    canonical_dict = payload.model_dump(mode="json", exclude={"idempotency_key"})
+    canonical_dict = payload.model_dump(mode="json", exclude={"idempotency_key", "expected_updated_at"})
     encoded = json.dumps(canonical_dict, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -65,25 +77,25 @@ async def save_onboarding_draft(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: SupabaseRestClient = Depends(get_user_db),
 ) -> OnboardingDraftResponse:
-    draft_row = await db.insert(
-        "onboarding_drafts",
-        payload={
-            "current_step": payload.step,
-            "questionnaire_version": payload.questionnaire_version,
-            "schema_version": payload.schema_version,
-            "answers": payload.answers,
-            "skipped_question_ids": payload.skipped_question_ids,
-            "goal_preference": payload.goal_preference,
-        },
-        on_conflict="user_id",
-        merge_duplicates=True,
-    )
-    # Also update non-protected onboarding_step hint on profile if it exists
-    await db.update(
-        "profiles",
-        filters={"user_id": f"eq.{current_user.user_id}"},
-        payload={"onboarding_step": payload.step},
-    )
+    owner = {"user_id": f"eq.{current_user.user_id}"}
+    body = payload.model_dump(mode="json", exclude={"step", "expected_updated_at"})
+    body["current_step"] = payload.step
+    async with _write_lock(current_user):
+        if payload.expected_updated_at is None:
+            profiles = await db.select("profiles", params={**owner, "select": "onboarding_status"})
+            if profiles and profiles[0]["onboarding_status"] == "completed":
+                raise ApiError(409, "already_completed", "Setup is complete. Reload to continue.")
+            # A concurrent first save conflicts with the existing primary key.
+            draft_row = await db.insert("onboarding_drafts", payload=body)
+        else:
+            rows = await db.update(
+                "onboarding_drafts",
+                filters={**owner, "updated_at": f"eq.{payload.expected_updated_at.isoformat()}"},
+                payload=body,
+            )
+            if not rows:
+                raise ApiError(409, "stale_draft", "Setup changed elsewhere. Reload before continuing.")
+            draft_row = rows[0]
     return OnboardingDraftResponse(
         exists=True,
         current_step=draft_row.get("current_step", payload.step),
@@ -107,13 +119,33 @@ async def complete_onboarding(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: SupabaseRestClient = Depends(get_user_db),
 ) -> OnboardingCompleteResponse:
-    # Authenticated user identity is enforced inside PostgreSQL RPC via auth.uid()
-    _ = current_user
+    async with _write_lock(current_user):
+        return await _complete_once(payload, current_user, db)
+
+
+async def _complete_once(
+    payload: OnboardingCompleteRequest, current_user: AuthenticatedUser, db: SupabaseRestClient,
+) -> OnboardingCompleteResponse:
     request_hash = _canonical_request_hash(payload)
+    # Reuse pre-existing ledger keys. For new accounts one initial setup per user
+    # shares the SQL advisory lock even when tabs generate different client keys.
+    previous = await db.select("onboarding_submissions", params={
+        "user_id": f"eq.{current_user.user_id}", "select": "idempotency_key",
+        "order": "created_at.asc", "limit": "1",
+    })
+    if not previous and "expected_updated_at" in payload.model_fields_set:
+        # Preserve compatibility with older completion clients that omit the field.
+        drafts = await db.select("onboarding_drafts", params={
+            "user_id": f"eq.{current_user.user_id}", "select": "updated_at", "limit": "1",
+        })
+        revision = datetime.fromisoformat(drafts[0]["updated_at"]) if drafts else None
+        if revision != payload.expected_updated_at:
+            raise ApiError(409, "stale_draft", "Setup changed elsewhere. Reload before continuing.")
+    operation_key = previous[0]["idempotency_key"] if previous else "initial-onboarding-v1"
     rpc_result = await db.rpc(
         "complete_onboarding",
         payload={
-            "p_idempotency_key": payload.idempotency_key,
+            "p_idempotency_key": operation_key,
             "p_request_hash": request_hash,
             "p_display_name": payload.display_name,
             "p_date_of_birth": payload.date_of_birth.isoformat() if payload.date_of_birth else None,
@@ -136,4 +168,4 @@ async def complete_onboarding(
             "p_usual_flow": payload.usual_flow,
         },
     )
-    return OnboardingCompleteResponse(**rpc_result)
+    return OnboardingCompleteResponse(**{**rpc_result, "idempotency_key": payload.idempotency_key})

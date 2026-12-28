@@ -128,6 +128,12 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
+  const checkpoint = useRef(Promise.resolve())
+  const revision = useRef<string | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const conflictRef = useRef(false)
+  const submitting = useRef(false)
   const saveSeqRef = useRef(0)
   const idempotencyKeyRef = useRef<string | null>(null)
 
@@ -141,6 +147,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
       .getOnboardingDraft()
       .then(draft => {
         if (!active) return
+        revision.current = draft.updated_at
         if (draft.exists) {
           const restored = draftAnswersToData(draft.answers ?? {}, draft.goal_preference ?? '')
           setData(prev => ({
@@ -181,8 +188,11 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
       draft_terms_privacy_accepted: snapshot.termsPrivacyAccepted,
       draft_research_consent_decision: snapshot.researchConsentDecision,
     }
-    void apiClient
-      .saveOnboardingDraft({
+    // Read the revision when this save starts, after earlier writes have settled.
+    checkpoint.current = checkpoint.current.then(async () => {
+      if (conflictRef.current) return
+      const saved = await apiClient.saveOnboardingDraft({
+        expected_updated_at: revision.current,
         step: nextStep,
         questionnaire_version: 'v1',
         schema_version: 'v1',
@@ -190,15 +200,20 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
         skipped_question_ids: skipped,
         goal_preference: snapshot.goalPreference || null,
       })
-      .catch(() => {
-        if (seq === saveSeqRef.current) {
-          // Non-blocking checkpoint warning; final submit will still persist atomically
-          setDraftNotice('Could not save draft right now. Your changes stay in memory until retry.')
-        }
-      })
+      revision.current = saved.updated_at
+      if (seq === saveSeqRef.current) setSaveFailed(false)
+    }).catch(error => {
+      if (error instanceof ApiClientError && error.status === 409) {
+        conflictRef.current = true
+        setConflict(true)
+      } else if (seq === saveSeqRef.current) {
+        setSaveFailed(true)
+      }
+    })
   }
 
   const goToStep = (nextStep: OnboardingStepId) => {
+    if (submitting.current || conflictRef.current) return
     setStep(nextStep)
     setSubmitError(null)
     persistCheckpoint(nextStep, data)
@@ -270,15 +285,20 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
       return
     }
 
+    if (submitting.current || conflictRef.current) return
+    submitting.current = true
     setIsSubmitting(true)
     setSubmitError(null)
     try {
+      await checkpoint.current
+      if (conflictRef.current) return
       const { answers, skipped } = buildQuestionnaireAnswers(data)
       if (!idempotencyKeyRef.current) {
         idempotencyKeyRef.current = crypto.randomUUID()
       }
       await apiClient.completeOnboarding({
         idempotency_key: idempotencyKeyRef.current,
+        expected_updated_at: revision.current,
         display_name: data.fullName.trim(),
         age_years: parsedAge.age_years,
         date_of_birth: parsedAge.date_of_birth,
@@ -299,12 +319,24 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
       })
       setStep('complete')
     } catch (err) {
+      // A timeout can happen after commit. Check authoritative account state
+      // before offering another submission. A conflict may be another tab's data.
+      if (err instanceof ApiClientError && err.status === 409) {
+        setConflict(true)
+        return
+      }
+      const me = await apiClient.getMe().catch(() => null)
+      if (me?.user_id === user?.id && me?.onboarding_status === 'completed') {
+        setStep('complete')
+        return
+      }
       if (err instanceof ApiClientError) {
         setSubmitError(err.message)
       } else {
         setSubmitError('Unable to complete onboarding. Please try again.')
       }
     } finally {
+      submitting.current = false
       setIsSubmitting(false)
     }
   }
@@ -330,88 +362,109 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
     )
   }
 
-  switch (step) {
-    case 'welcome':
-      return <WelcomeStep onGetStarted={() => goToStep('about')} />
-    case 'about':
-      return <AboutStep onBack={() => goToStep('welcome')} onNext={() => goToStep('consent')} />
-    case 'consent':
-      return (
-        <ConsentStep
-          data={data}
-          error={submitError ?? draftNotice ?? undefined}
-          onChange={handleChange}
-          onBack={() => goToStep('about')}
-          onNext={() => {
-            if (!data.termsPrivacyAccepted) {
-              setSubmitError('Please accept the privacy agreement to continue.')
-              return
-            }
-            goToStep('basic')
-          }}
-        />
-      )
-    case 'basic':
-      return (
-        <BasicInfoStep
-          data={data}
-          errors={errors}
-          onChange={handleChange}
-          onBack={() => goToStep('consent')}
-          onNext={() => {
-            if (validateBasic()) goToStep('menstrual')
-          }}
-        />
-      )
-    case 'menstrual':
-      return (
-        <MenstrualHistoryStep
-          data={data}
-          errors={errors}
-          onChange={handleChange}
-          onBack={() => goToStep('basic')}
-          onNext={() => {
-            if (validateMenstrual()) goToStep('health')
-          }}
-        />
-      )
-    case 'health':
-      return (
-        <HealthQuestionsStep
-          data={data}
-          onChange={handleChange}
-          onBack={() => goToStep('menstrual')}
-          onNext={() => goToStep('goals')}
-        />
-      )
-    case 'goals':
-      return (
-        <GoalSelectionStep
-          data={data}
-          error={submitError ?? undefined}
-          onChange={handleChange}
-          onBack={() => goToStep('health')}
-          onNext={() => {
-            if (!data.goalPreference) {
-              setSubmitError('Please select a goal to continue.')
-              return
-            }
-            goToStep('review')
-          }}
-        />
-      )
-    case 'review':
-      return (
-        <ReviewStep
-          data={data}
-          isSubmitting={isSubmitting}
-          submitError={submitError}
-          onEditStep={target => goToStep(target)}
-          onBack={() => goToStep('goals')}
-          onSubmit={() => void handleSubmit()}
-        />
-      )
-    case 'complete':
-      return <CompleteStep onGoToDashboard={() => navigate('/dashboard', { replace: true })} />
+  if (conflict) {
+    return <main className="route-loading">
+      <section className="glass account-retry">
+        <h1>Setup changed in another session</h1>
+        <p role="alert">Saving stopped to protect your progress. Reloading opens the saved version and discards unsaved edits here.</p>
+        <button type="button" className="primary-button" onClick={() => window.location.reload()}>Reload saved progress</button>
+      </section>
+    </main>
   }
+
+  const renderStep = () => {
+    switch (step) {
+      case 'welcome':
+        return <WelcomeStep onGetStarted={() => goToStep('about')} />
+      case 'about':
+        return <AboutStep onBack={() => goToStep('welcome')} onNext={() => goToStep('consent')} />
+      case 'consent':
+        return (
+          <ConsentStep
+            data={data}
+            error={submitError ?? draftNotice ?? undefined}
+            onChange={handleChange}
+            onBack={() => goToStep('about')}
+            onNext={() => {
+              if (!data.termsPrivacyAccepted) {
+                setSubmitError('Please accept the privacy agreement to continue.')
+                return
+              }
+              goToStep('basic')
+            }}
+          />
+        )
+      case 'basic':
+        return (
+          <BasicInfoStep
+            data={data}
+            errors={errors}
+            onChange={handleChange}
+            onBack={() => goToStep('consent')}
+            onNext={() => {
+              if (validateBasic()) goToStep('menstrual')
+            }}
+          />
+        )
+      case 'menstrual':
+        return (
+          <MenstrualHistoryStep
+            data={data}
+            errors={errors}
+            onChange={handleChange}
+            onBack={() => goToStep('basic')}
+            onNext={() => {
+              if (validateMenstrual()) goToStep('health')
+            }}
+          />
+        )
+      case 'health':
+        return (
+          <HealthQuestionsStep
+            data={data}
+            onChange={handleChange}
+            onBack={() => goToStep('menstrual')}
+            onNext={() => goToStep('goals')}
+          />
+        )
+      case 'goals':
+        return (
+          <GoalSelectionStep
+            data={data}
+            error={submitError ?? undefined}
+            onChange={handleChange}
+            onBack={() => goToStep('health')}
+            onNext={() => {
+              if (!data.goalPreference) {
+                setSubmitError('Please select a goal to continue.')
+                return
+              }
+              goToStep('review')
+            }}
+          />
+        )
+      case 'review':
+        return (
+          <ReviewStep
+            data={data}
+            isSubmitting={isSubmitting}
+            submitError={submitError}
+            onEditStep={target => goToStep(target)}
+            onBack={() => goToStep('goals')}
+            onSubmit={() => void handleSubmit()}
+          />
+        )
+      case 'complete':
+        return <CompleteStep onGoToDashboard={() => navigate('/dashboard', { replace: true })} />
+    }
+  }
+
+  return <>
+    {saveFailed && step !== 'complete' && <div className="glass account-retry" role="alert">
+      <p>Progress was not confirmed. Keep this page open and retry.</p>
+      <button type="button" disabled={isSubmitting} className="text-button"
+        onClick={() => persistCheckpoint(step, data)}>Retry save</button>
+    </div>}
+    {renderStep()}
+  </>
 }

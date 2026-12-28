@@ -191,7 +191,7 @@ export function dailyLogDtoToEntry(dto: DailyLogDto): Entry {
     date: dto.log_date,
     bleeding: dto.bleeding ? (BLEEDING_TO_UI[dto.bleeding] ?? null) : null,
     pain: dto.pelvic_pain,
-    symptoms: (dto.symptoms ?? []).map(code => SYMPTOM_TO_UI[code] ?? code),
+    symptoms: dto.symptoms?.map(code => SYMPTOM_TO_UI[code] ?? code) ?? null,
     fatigue: dto.fatigue_level ? (FATIGUE_TO_UI[dto.fatigue_level] ?? null) : null,
     impact: dto.daily_impact ? (IMPACT_TO_UI[dto.daily_impact] ?? null) : null,
     medication: dto.medication_taken ? (MED_TO_UI[dto.medication_taken] ?? null) : null,
@@ -274,6 +274,7 @@ export function createApiClient(owner: string, onExpired: () => void) {
       }),
     getOnboardingDraft: () => request<OnboardingDraftDto>('/patient/onboarding'),
     saveOnboardingDraft: (payload: {
+      expected_updated_at: string | null
       step: string
       questionnaire_version?: string
       schema_version?: string
@@ -298,14 +299,14 @@ export function createApiClient(owner: string, onExpired: () => void) {
       const query = qs.toString()
       return request<DailyLogDto[]>(`/patient/daily-logs${query ? `?${query}` : ''}`)
     },
-    upsertDailyLog: (logDate: string, entry: Entry) =>
+    upsertDailyLog: (logDate: string, entry: Partial<Omit<Entry, 'date'>>) =>
       request<DailyLogDto>(`/patient/daily-logs/${encodeURIComponent(logDate)}`, {
         method: 'PUT',
         body: JSON.stringify({
           pelvic_pain: entry.pain,
           bleeding: entry.bleeding,
           fatigue_level: entry.fatigue,
-          symptoms: entry.symptoms.length > 0 ? entry.symptoms : [],
+          symptoms: entry.symptoms,
           daily_impact: entry.impact,
           medication_taken: entry.medication,
         }),

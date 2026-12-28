@@ -85,6 +85,36 @@ describe('Supabase authentication flows', () => {
     render(<App />)
   }
 
+  it('queues checkpoints and uses the last confirmed revision', async () => {
+    let finish!: (value: unknown) => void
+    apiMock.saveOnboardingDraft.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    restoreSetup()
+    fireEvent.click(await screen.findByRole('button', { name: /Get Started/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(apiMock.saveOnboardingDraft).toHaveBeenCalledTimes(1)
+    expect(apiMock.saveOnboardingDraft).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'about', expected_updated_at: null,
+    }))
+    finish({ updated_at: '2026-12-19T09:00:00Z' })
+    await waitFor(() => expect(apiMock.saveOnboardingDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ step: 'consent', expected_updated_at: '2026-12-19T09:00:00Z' }),
+    ))
+  })
+
+  it('reconciles a lost completion response without a second submission', async () => {
+    apiMock.getOnboardingDraft.mockResolvedValueOnce({
+      exists: true, current_step: 'review', goal_preference: 'both',
+      answers: { draft_terms_privacy_accepted: true, draft_display_name: 'Mira' },
+    })
+    apiMock.completeOnboarding.mockReset().mockRejectedValueOnce(new TypeError('response lost'))
+    restoreSetup()
+    const submit = await screen.findByRole('button', { name: 'Submit' })
+    apiMock.getMe.mockResolvedValueOnce({ user_id: 'fictional-user', onboarding_status: 'completed' })
+    fireEvent.click(submit)
+    await screen.findAllByRole('button', { name: 'Go to Dashboard' })
+    expect(apiMock.completeOnboarding).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps edits on token renewal and clears them on account switch', async () => {
     apiMock.getOnboardingDraft.mockResolvedValueOnce({ exists: true, current_step: 'basic', answers: {} })
     restoreSetup()
