@@ -64,6 +64,8 @@ async def upsert_daily_log(
         raise ApiError(422, "invalid_date", "Choose a check-in date from 1900 through today.")
     # PostgREST merges only the supplied columns. An explicit null clears a value.
     body = payload.model_dump(mode="json", exclude_unset=True)
+    if "symptoms" in body and body["symptoms"] is None and "symptoms_confirmed" not in body:
+        body["symptoms_confirmed"] = None
     if not body:
         raise ApiError(422, "empty_log", "Choose at least one answer.")
     if all(value is None for value in body.values()):
