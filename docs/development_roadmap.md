@@ -22,6 +22,8 @@
 | Member 3 — Backend/database | Supabase schema/RLS/migrations, Auth configuration coordination, FastAPI token validation and patient authorization, questionnaire validation, persistence, stats/report APIs, audit and sharing permissions | Coordinate feature definitions with Members 1 and 2 |
 | All | Privacy/consent review, clinician feedback on content, integration, documentation, demo safety and academic paper | Use fictional accounts and data; approve decisions together |
 
-## Current modules seen in repository
+## Integrated patient application
 
-The main branch contains the frontend prototype: onboarding steps, dashboard, local mock health data, Recharts-based trends, theme provider and reusable Kokonut UI components. A separate remote feature branch contains an initial Supabase schema and setup guidance. No FastAPI/backend or ML implementation was found on the inspected main tree. The database and auth integration are not yet reflected in current main application code.
+Supabase Auth, FastAPI and owner-scoped storage support resumable onboarding, profile updates, daily and cycle history, optional research consent and withdrawal. The dashboard produces a printable descriptive summary. See [integration evidence](task9_integration.md) and the [V2 questionnaire contract](questionnaire_data_contract.md).
+
+The historical assessment preview is disabled pending the feature list and review of the question set. Future work includes approving the inference contract and validating any proposed patient output. No automatic retraining is enabled.

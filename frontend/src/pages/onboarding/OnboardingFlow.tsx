@@ -1,3 +1,4 @@
+import { buildQuestionnaireAnswers } from '@/services/onboardingAnswers'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { WelcomeStep } from '@/components/onboarding/steps/WelcomeStep'
@@ -44,42 +45,6 @@ function parseAgeOrDob(raw: string): { age_years: number | null; date_of_birth: 
   }
 
   return { age_years: null, date_of_birth: null, error: 'Enter age (e.g. 24) or date of birth (YYYY-MM-DD).' }
-}
-
-function buildQuestionnaireAnswers(data: OnboardingData): {
-  answers: Record<string, unknown>
-  skipped: string[]
-} {
-  const answers: Record<string, unknown> = {}
-  const skipped: string[] = []
-
-  const setOrSkip = (key: string, value: string | number | null) => {
-    if (value === null || value === '') {
-      skipped.push(key)
-    } else {
-      answers[key] = value
-    }
-  }
-
-  setOrSkip('menarche_age_years', data.firstPeriodAge.trim() ? Number(data.firstPeriodAge) : null)
-  setOrSkip('last_period_start_date', data.lastPeriodDate.trim() || null)
-  setOrSkip('usual_period_duration_category', data.periodDurationDays.trim() || null)
-  setOrSkip('cycle_regularity', data.periodsRegular.trim() || null)
-  setOrSkip('usual_cycle_length_days', data.cycleLengthDays.trim() ? Number(data.cycleLengthDays) : null)
-  setOrSkip('usual_flow', data.flowLevel ? data.flowLevel.toLowerCase() : null)
-  setOrSkip('has_diagnosed_condition', data.diagnosedConditions.trim() || null)
-  setOrSkip('diagnosed_conditions_detail', data.diagnosedConditions === 'Yes' ? data.diagnosedConditionsDetail.trim() || null : null)
-  setOrSkip('taking_medications', data.takingMedications.trim() || null)
-  setOrSkip('medications_detail', data.takingMedications === 'Yes' ? data.takingMedicationsDetail.trim() || null : null)
-  setOrSkip('family_history_reproductive', data.familyHistory.trim() || null)
-
-  setOrSkip('reproductive_stage', data.reproductiveStage.trim() || null)
-
-  // Ensure JSON object is never empty on atomic submit even if user skipped optional questions
-  if (Object.keys(answers).length === 0) {
-    answers.onboarding_skipped_all_optional = true
-  }
-  return { answers, skipped }
 }
 
 function draftAnswersToData(raw: Record<string, unknown>, goal: GoalPreference): Partial<OnboardingData> {
@@ -141,6 +106,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
   const conflictRef = useRef(false)
   const submitting = useRef(false)
   const saveSeqRef = useRef(0)
+  const lastSkipChoice = useRef(false)
   const idempotencyKeyRef = useRef<string | null>(null)
 
   // The protected route remounts on account changes. A token refresh must not reset edits.
@@ -285,7 +251,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
     return Object.keys(nextErrors).length === 0
   }
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (skipRemaining: boolean) => {
     if (!data.termsPrivacyAccepted) {
       setStep('consent')
       setSubmitError('Please accept the privacy agreement before completing onboarding.')
@@ -310,8 +276,9 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
     try {
       await checkpoint.current
       if (conflictRef.current) return
-      const { answers, skipped } = buildQuestionnaireAnswers(data)
-      if (!idempotencyKeyRef.current) {
+      const { answers, skipped } = buildQuestionnaireAnswers(data, true, skipRemaining)
+      if (!idempotencyKeyRef.current || lastSkipChoice.current !== skipRemaining) {
+        lastSkipChoice.current = skipRemaining
         idempotencyKeyRef.current = crypto.randomUUID()
       }
       await apiClient.completeOnboarding({
@@ -475,7 +442,7 @@ export function OnboardingFlow({ apiClient }: { apiClient: PatientApi }) {
             submitError={submitError}
             onEditStep={target => goToStep(target)}
             onBack={() => goToStep('goals')}
-            onSubmit={() => void handleSubmit()}
+            onSubmit={skip => void handleSubmit(skip)}
           />
         )
       case 'complete':

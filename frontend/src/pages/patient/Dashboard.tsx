@@ -273,7 +273,6 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
   const latestSleep = wearables.find(w => w.sleep_minutes !== null) ?? null
   const latestHr = wearables.find(w => w.resting_hr_bpm !== null) ?? null
 
-  const showAssessmentNote = profile?.goal_preference === 'assessment' || profile?.goal_preference === 'both'
 
   return (
     <div className="dashboard-shell">
@@ -311,6 +310,7 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5 }}
             >
+              {profile?.goal_preference === 'assessment' && <HistoricalAssessment />}
               {!logs.data ? (
                 <GlassCard className="check-hero"><div className="hero-content">
                   <FeedNotice label="daily logs" feed={logs} />
@@ -489,16 +489,7 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
               </div>
 
               </>}
-              {showAssessmentNote && (
-                <GlassCard className="report-card">
-                  <div className="report-art"><Sparkles size={26} strokeWidth={1.5} /><span /></div>
-                  <div>
-                    <p className="eyebrow">SYMPTOM ASSESSMENT</p>
-                    <h2>Assessment pending ML validation</h2>
-                    <p>Descriptive tracking is active now. Research classification is intentionally disabled until dataset &amp; clinical validation are approved.</p>
-                  </div>
-                </GlassCard>
-              )}
+              {profile?.goal_preference === 'both' && <HistoricalAssessment />}
 
               <GlassCard className="report-card" id="reports">
                 <div className="report-art"><FileText size={28} strokeWidth={1.4} /><span /></div>
@@ -532,5 +523,29 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
       {checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current} />}
       {reportOpen && <ReportDialog api={apiClient} cycleText={cycleText} onClose={() => setReportOpen(false)} />}
     </div>
+  )
+}
+
+function HistoricalAssessment() {
+  return (
+    <GlassCard className="report-card">
+      <div className="report-art" aria-hidden="true"><Sparkles size={26} /><span /></div>
+      <div>
+        <p className="eyebrow">SYMPTOM HISTORY</p>
+        <h2>Historical assessment</h2>
+        <p id="history-status">This optional questionnaire is not available yet.</p>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-semibold focus-visible:outline-2">How it works</summary>
+          <ol className="mt-2 list-decimal pl-5 space-y-1">
+            <li>When available, share your symptom history without waiting for daily check-ins.</li>
+            <li>Review your answers before submitting.</li>
+          </ol>
+          <p>You can use daily tracking independently. Opening this preview saves no answers.</p>
+        </details>
+      </div>
+      <button type="button" className="report-button disabled:opacity-70" aria-describedby="history-status" disabled>
+        Start questionnaire
+      </button>
+    </GlassCard>
   )
 }

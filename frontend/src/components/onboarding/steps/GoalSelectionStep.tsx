@@ -27,14 +27,14 @@ const GOALS: {
   {
     id: 'assessment',
     title: 'Assess My Symptoms',
-    description: 'Focus on structured symptom history and descriptive summaries (ML assessment pending validation).',
+    description: 'Explore the history assessment path. The questionnaire is not yet available.',
     icon: Sparkles,
     iconBg: 'bg-[#f5e4e7] text-[#b77382]',
   },
   {
     id: 'both',
     title: 'Track and Assess',
-    description: 'Combine ongoing daily tracking with structured symptom history in one account.',
+    description: 'Track symptoms now and access the history questionnaire when it becomes available.',
     icon: Compass,
     iconBg: 'bg-[#e5f1eb] text-[#357a64]',
   },

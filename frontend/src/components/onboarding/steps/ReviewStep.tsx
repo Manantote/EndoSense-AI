@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { buildQuestionnaireAnswers } from '@/services/onboardingAnswers'
 import { CalendarDays, Compass, Heart, Info, Pencil, ShieldCheck, User } from 'lucide-react'
 import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout'
 import { GOAL_LABELS, type CanonicalGoal } from '@/services/apiClient'
@@ -9,7 +11,7 @@ interface ReviewStepProps {
   submitError?: string | null
   onEditStep: (step: OnboardingStepId) => void
   onBack: () => void
-  onSubmit: () => void
+  onSubmit: (skipRemaining: boolean) => void
 }
 
 export function ReviewStep({
@@ -20,6 +22,8 @@ export function ReviewStep({
   onBack,
   onSubmit,
 }: ReviewStepProps) {
+  const [skipRemaining, setSkipRemaining] = useState(false)
+  const unanswered = buildQuestionnaireAnswers(data, true, true).skipped.length
   const conditionText =
     data.diagnosedConditions === 'Yes'
       ? data.diagnosedConditionsDetail || 'Yes (diagnosed condition)'
@@ -49,7 +53,7 @@ export function ReviewStep({
     <OnboardingLayout
       step="review"
       onBack={onBack}
-      onNext={onSubmit}
+      onNext={() => onSubmit(skipRemaining)}
       nextLabel={submitError ? 'Retry submit' : 'Submit'}
       isSubmitting={isSubmitting}
       headerBadge={
@@ -179,6 +183,15 @@ export function ReviewStep({
           </div>
         </div>
 
+        {unanswered > 0 && (
+          <label className="glass flex gap-3 rounded-2xl p-4 text-sm">
+            <input type="checkbox" className="accent-[var(--jade)]" checked={skipRemaining}
+              disabled={isSubmitting} onChange={event => setSkipRemaining(event.target.checked)} />
+            <span>Mark remaining optional questions as skipped ({unanswered})
+              <small className="block mt-1">Leave unchecked to keep them unanswered. Neither choice means no symptoms.</small>
+            </span>
+          </label>
+        )}
         {submitError && (
           <div role="alert" className="p-3.5 rounded-xl border border-[#e6b3bc] bg-[#fdf2f4] text-xs text-[#8f2d42]">
             {submitError}

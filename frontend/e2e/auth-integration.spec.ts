@@ -368,3 +368,58 @@ test('history pagination, report coverage and keyboard access', async ({ page })
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })
+
+test('fresh patient completes setup, sees empty tracking and can preview history after reload', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let completed = false
+  let goal = 'both'
+  let submission
+  await mockPatientApi(page, fakeUser.id)
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/onboarding/complete')) {
+      submission = route.request().postDataJSON()
+      completed = true
+      return route.fulfill({ json: { onboarding_status: 'completed' } })
+    }
+    if (path.endsWith('/onboarding') && route.request().method() === 'PUT') {
+      return route.fulfill({ json: { exists: true, updated_at: new Date().toISOString() } })
+    }
+    if (completed && (path.endsWith('/me') || path.endsWith('/profile'))) {
+      return route.fulfill({ json: { user_id: fakeUser.id, onboarding_status: 'completed', display_name: 'Mira', goal_preference: goal } })
+    }
+    return route.fallback()
+  })
+  await mockAuth(page, route => route.fulfill({ json: route.request().url().includes('/token') ? fakeSession() : {} }))
+  await page.goto('/dashboard')
+  await page.getByLabel('Email address').fill(fakeUser.email)
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
+  await click('Get Started')
+  await click('Next')
+  await page.getByRole('checkbox').check()
+  await click('Next')
+  await page.getByPlaceholder('e.g. Anaya').fill('Mira')
+  await click('Next')
+  await click('Next')
+  await click('Next')
+  await page.getByText('Track and Assess', { exact: true }).click()
+  await click('Next')
+  await click('Submit')
+  await click('Go to Dashboard')
+  expect(submission).toMatchObject({ answers: { onboarding_skipped_all_optional: true }, skipped_question_ids: [], goal_preference: 'both' })
+  await expect(page.getByText('No check-in recorded today')).toBeVisible()
+  await expect(page.getByText('Historical assessment')).toBeVisible()
+  goal = 'assessment'
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.reload()
+  await page.getByText('How it works', { exact: true }).press('Enter')
+  await expect(page.getByText(/Opening this preview/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start questionnaire' })).toBeDisabled()
+  goal = 'tracking'
+  await page.reload()
+  await expect(page.getByText('No check-in recorded today')).toBeVisible()
+  await expect(page.getByText('Historical assessment')).toHaveCount(0)
+})
