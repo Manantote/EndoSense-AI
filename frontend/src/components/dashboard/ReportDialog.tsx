@@ -7,14 +7,12 @@ export function ReportDialog({
   open,
   onClose,
   entries,
-  cycleDay,
-  bleedingDays,
+  cycleText,
 }: {
   open: boolean
   onClose: () => void
   entries: Entry[]
-  cycleDay: number | null
-  bleedingDays: number
+  cycleText: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -44,12 +42,7 @@ export function ReportDialog({
           <strong>{week.count} / 7</strong>
           <span>days logged this week</span>
         </div>
-        <p>
-          {cycleDay !== null
-            ? `Cycle day ${cycleDay} since recorded start · ${bleedingDays} recorded bleeding days. `
-            : 'No cycle start date recorded yet. '}
-          Next period estimate unavailable.
-        </p>
+        <p>{cycleText}</p>
         <h3>Recent records</h3>
         {recent.length === 0 ? (
           <p>No symptom check-ins recorded yet. Complete your first check-in to build your summary.</p>

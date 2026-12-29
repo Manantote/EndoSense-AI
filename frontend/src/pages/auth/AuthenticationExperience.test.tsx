@@ -248,6 +248,35 @@ describe('Supabase authentication flows', () => {
     expect(authMock.resend).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email: 'fictional@example.test' }))
   })
 
+  it.each([
+    ['getDailyLogs', 'daily logs'],
+    ['getWearables', 'wearable data'],
+    ['getCycles', 'cycle records'],
+    ['getProfile', 'profile'],
+  ] as const)('isolates %s failures and retries only that section', async (method, label) => {
+    const session = sessionFor()
+    authMock.currentSession = session
+    authMock.getSession.mockResolvedValue({ data: { session }, error: null })
+    apiMock.getMe.mockResolvedValue({ user_id: 'fictional-user', onboarding_status: 'completed' })
+    apiMock[method].mockRejectedValueOnce(new Error('private upstream details'))
+    history.pushState({}, '', '/dashboard')
+    render(<App />)
+    const retry = await screen.findByRole('button', { name: 'Retry ' + label })
+    expect(screen.queryByText(/private upstream details/)).toBeNull()
+    if (method === 'getDailyLogs') {
+      expect(screen.queryByRole('button', { name: 'Start check-in' })).toBeNull()
+      expect(screen.getByText('Cycle overview')).toBeInTheDocument()
+    } else {
+      expect(screen.getByRole('button', { name: 'Start check-in' })).toBeEnabled()
+    }
+    fireEvent.click(retry)
+    await waitFor(() => expect(apiMock[method]).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('button', { name: 'Start check-in' })).toBeEnabled()
+    for (const key of ['getDailyLogs', 'getWearables', 'getCycles', 'getProfile'] as const) {
+      if (key !== method) expect(apiMock[key]).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('restores sessions, protects routes, and clears prototype user cache on logout', async () => {
     const session = sessionFor()
     authMock.currentSession = session

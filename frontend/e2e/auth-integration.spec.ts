@@ -213,3 +213,36 @@ test('research withdrawal stays independent of tracking after reload', async ({ 
   await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible()
   await expect(button('Start check-in')).toBeEnabled()
 })
+
+test('a wearable outage leaves tracking available and retries only wearables', async ({ page }) => {
+  await mockPatientApi(page, fakeUser.id, true)
+  await mockAuth(page, route => route.fulfill({ json: route.request().url().includes('/token') ? fakeSession() : {} }))
+  let offline = true
+  let wearableReads = 0
+  let logReads = 0
+  await page.route('**/patient/wearables**', route => {
+    wearableReads++
+    return offline ? route.fulfill({ status: 503 }) : route.fulfill({ json: [] })
+  })
+  await page.route('**/patient/daily-logs**', route => {
+    logReads++
+    return route.fallback()
+  })
+  await page.goto('/dashboard')
+  await page.getByLabel('Email address').fill(fakeUser.email)
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  const retry = page.getByRole('button', { name: 'Retry wearable data' })
+  await expect(retry).toBeVisible()
+  await page.getByRole('button', { name: 'Start check-in' }).click()
+  await page.getByRole('button', { name: 'Close check-in' }).click()
+  await expect(page.getByRole('heading', { name: 'Weekly tracking' })).toBeVisible()
+  const before = { wearableReads, logReads }
+  expect(before.logReads).toBeGreaterThan(0)
+  offline = false
+  await retry.click()
+  await expect(page.getByText('No recent measurement')).toHaveCount(2)
+  expect(wearableReads).toBe(before.wearableReads + 1)
+  expect(logReads).toBe(before.logReads)
+})

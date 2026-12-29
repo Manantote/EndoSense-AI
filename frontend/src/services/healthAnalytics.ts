@@ -1,4 +1,4 @@
-import { eachDayOfInterval, format, subDays } from 'date-fns'
+import { differenceInCalendarDays, parseISO, eachDayOfInterval, format, subDays } from 'date-fns'
 import type { Entry } from '@/types/health'
 import { dateKey } from '@/data/mockHealthData'
 
@@ -26,4 +26,16 @@ export function observations(entries: Entry[], today = new Date()) {
   if (nonBleeding.length >= 2) lines.push(`Pelvic pain was recorded on ${nonBleeding.length} non-bleeding days.`)
   if (withPain.length < 2) lines.push('More entries are needed to describe pain patterns.')
   return lines
+}
+
+export function cycleSummary(start: string, entries: Entry[], today: string, windowStart: string) {
+  const day = differenceInCalendarDays(parseISO(today), parseISO(start)) + 1
+  if (!Number.isFinite(day) || day < 1) return null
+  const from = start < windowStart ? windowStart : start
+  const observed = entries.filter(e => e.date >= from && e.date <= today && e.bleeding != null)
+  const count = observed.filter(e => e.bleeding !== 'None').length
+  const bleeding = observed.length
+    ? `${count} recorded bleeding ${count === 1 ? 'day' : 'days'}`
+    : 'No bleeding data recorded'
+  return { day, coverage: `${bleeding} from ${from} to ${today}` }
 }
