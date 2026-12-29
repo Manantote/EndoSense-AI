@@ -12,4 +12,4 @@ Profile editing uses the existing owner-scoped profile API. Daily history and cy
 
 ## Hosted verification
 
-Pending an interactive fictional-account session. Check profile persistence and restoration, read-only daily and cycle history, and summary retrieval. Record outcomes only. Do not run the destructive two-account seed script against the shared project.
+The signed-in fictional account passed live dashboard reload, profile retrieval and cancellation, summary retrieval, daily history and cycle history. With approval, the preferred name was temporarily changed through the profile editor. Reloading and reopening the editor confirmed the changed name. The original name was restored through the same editor and confirmed after another reload. No other profile fields were edited.
