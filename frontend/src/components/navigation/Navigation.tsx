@@ -7,10 +7,10 @@ const items: { label: string; icon: LucideIcon; target?: string }[] = [
   { label: 'Symptoms', icon: Activity, target: 'symptoms' },
   { label: 'Wearables', icon: Watch, target: 'metrics' },
   { label: 'Health reports', icon: FileText, target: 'reports' },
-  { label: 'Settings', icon: Settings2 },
+  { label: 'My profile', icon: Settings2 },
 ]
 
-export function Navigation() {
+export function Navigation({ onProfile }: { onProfile?: () => void }) {
   const go = (target?: string) => {
     if (target) {
       document.getElementById(target)?.scrollIntoView({
@@ -33,12 +33,12 @@ export function Navigation() {
               className={`nav-item ${label === 'Overview' ? 'active' : ''}`}
               aria-current={label === 'Overview' ? 'page' : undefined}
               key={label}
-              onClick={() => go(target)}
-              title={target ? undefined : 'Coming soon'}
+              onClick={target ? () => go(target) : onProfile}
+              disabled={!target && !onProfile}
+              aria-haspopup={target ? undefined : 'dialog'}
             >
               <Icon size={18} strokeWidth={1.8} />
               <span>{label}</span>
-              {!target && <small>Soon</small>}
             </button>
           ))}
           <SignOutButton placement="sidebar" />

@@ -1,0 +1,21 @@
+.dashboard-header h1 { overflow-wrap: anywhere; }
+.dashboard-header .avatar { padding: 0; flex: none; }
+.profile-sheet form { display: flex; flex-direction: column; height: 100%; }
+.profile-sheet .dialog-scroll { flex: 1; }
+.profile-sheet fieldset { min-width: 0; }
+.profile-sheet label { display: grid; min-width: 0; gap: 6px; margin-top: 16px; font-weight: 600; }
+.profile-sheet input, .profile-sheet select {
+  width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--soft-border); border-radius: 12px;
+  color: var(--ink); background: var(--surface); font-size: 16px; font-weight: 400;
+}
+.profile-sheet option { background: var(--solid-card); }
+.profile-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.profile-sheet fieldset p { font-size: 13px; line-height: 1.5; margin: 8px 0 0; color: var(--muted-text); }
+.profile-sheet [role="alert"] { padding: 12px 20px; margin: 0; }
+.profile-sheet .dialog-actions button { min-height: 44px; margin: 0; font-size: 14px; }
+.profile-sheet .primary-button { background: var(--forest); color: white; }
+.profile-sheet button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 420px) {
+  .profile-pair { grid-template-columns: 1fr; gap: 0; }
+}

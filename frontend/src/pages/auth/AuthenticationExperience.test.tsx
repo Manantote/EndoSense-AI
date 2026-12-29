@@ -24,6 +24,7 @@ vi.mock('@/services/supabase', () => ({
 const apiMock = vi.hoisted(() => ({
   getMe: vi.fn(),
   getProfile: vi.fn(),
+  updateProfile: vi.fn(),
   getResearchStatus: vi.fn().mockResolvedValue({ decision: 'unanswered', eligible: false }),
   getOnboardingDraft: vi.fn(),
   saveOnboardingDraft: vi.fn(),
@@ -274,6 +275,40 @@ describe('Supabase authentication flows', () => {
     expect(await screen.findByRole('button', { name: 'Start check-in' })).toBeEnabled()
     for (const key of ['getDailyLogs', 'getWearables', 'getCycles', 'getProfile'] as const) {
       if (key !== method) expect(apiMock[key]).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('discards a pending profile save when the signed-in account changes', async () => {
+    const proto = HTMLDialogElement.prototype
+    const original = ['showModal', 'close'].map(key => Object.getOwnPropertyDescriptor(proto, key))
+    Object.defineProperties(proto, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false } },
+    })
+    try {
+      let finish!: (profile: unknown) => void
+      apiMock.updateProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      apiMock.getMe.mockResolvedValue({ user_id: 'fictional-user', onboarding_status: 'completed' })
+      restoreSetup()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Edit profile' })).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
+      fireEvent.change(screen.getByLabelText('Preferred name'), { target: { value: 'First draft' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(apiMock.updateProfile).toHaveBeenCalledWith({ display_name: 'First draft' })
+      apiMock.getMe.mockResolvedValue({ user_id: 'other', onboarding_status: 'completed' })
+      apiMock.getProfile.mockResolvedValue({ user_id: 'other', display_name: 'Second account' })
+      act(() => publishSession(sessionFor('other')))
+      await screen.findByRole('heading', { name: /Second account/ })
+      await act(async () => finish({ user_id: 'fictional-user', display_name: 'First draft' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByRole('heading', { name: /Second account/ })).toBeInTheDocument()
+      expect(screen.queryByText('Profile saved')).toBeNull()
+    } finally {
+      cleanup()
+      ;['showModal', 'close'].forEach((key, i) => {
+        if (original[i]) Object.defineProperty(proto, key, original[i])
+        else Reflect.deleteProperty(proto, key)
+      })
     }
   })
 

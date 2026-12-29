@@ -1,4 +1,5 @@
 import { ResearchSettings } from '@/components/dashboard/ResearchSettings'
+import { ProfileDialog } from '@/components/dashboard/ProfileDialog'
 import { SignOutButton } from '@/components/auth/SignOutButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
@@ -178,6 +179,13 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
   const { user } = useAuth()
   const [checkOpen, setCheckOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileSaved, setProfileSaved] = useState(false)
+  useEffect(() => {
+    if (!profileSaved) return
+    const timer = window.setTimeout(() => setProfileSaved(false), 3500)
+    return () => window.clearTimeout(timer)
+  }, [profileSaved])
   const [cycleDateInput, setCycleDateInput] = useState('')
   const [cycleSaving, setCycleSaving] = useState(false)
   const [cycleMessage, setCycleMessage] = useState<string | null>(null)
@@ -192,7 +200,15 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
 
   const from = localDateKey(subDays(new Date(`${date}T12:00:00`), 30))
   const yesterday = localDateKey(subDays(new Date(`${date}T12:00:00`), 1))
-  const account = useFeed(useCallback(() => apiClient.getProfile(), [apiClient]))
+  const account = useFeed(useCallback(async () => {
+    const result = await apiClient.getProfile()
+    if (result.user_id !== user?.id) throw new Error('Account changed')
+    return result
+  }, [apiClient, user?.id]))
+  const openProfile = () => {
+    setProfileSaved(false)
+    setProfileOpen(true)
+  }
   const logs = useFeed(useCallback(async () =>
     (await apiClient.getDailyLogs({ from, to: todayStr, limit: 31 })).map(dailyLogDtoToEntry),
   [apiClient, from, todayStr]))
@@ -264,7 +280,7 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
       <div className="ambient" aria-hidden="true" />
       <a className="skip-link" href="#main">Skip to main content</a>
       <div className="dashboard-layout">
-        <Navigation />
+        <Navigation onProfile={profile ? openProfile : undefined} />
         <main id="main" className="main-content">
           <header className="dashboard-header">
             <div>
@@ -283,7 +299,8 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
               <div className="date-chip"><CalendarDays size={16} />{format(today, 'EEEE, d MMMM')}</div>
               <ThemeControl />
               <SignOutButton placement="mobile" />
-              <div className="avatar" aria-label={`Profile: ${displayName}`}>{avatarLetter}</div>
+              <button type="button" className="avatar" aria-label="Edit profile" title="Edit profile"
+                aria-haspopup="dialog" disabled={!profile} onClick={openProfile}>{avatarLetter}</button>
             </div>
           </header>
 
@@ -504,6 +521,14 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
         </main>
       </div>
       {saved && <div className="save-toast" role="status"><Check size={18} /> Today’s entry saved to your account</div>}
+      {profileOpen && profile && <ProfileDialog profile={profile} api={apiClient}
+        onClose={() => setProfileOpen(false)}
+        onSaved={updated => {
+          account.setData(updated)
+          setProfileOpen(false)
+          setProfileSaved(true)
+        }} />}
+      {profileSaved && <div className="save-toast" role="status"><Check size={18} />Profile saved</div>}
       {checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current} />}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} entries={entries} cycleText={cycleText} />
     </div>
