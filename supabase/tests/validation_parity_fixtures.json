@@ -1,0 +1,110 @@
+{
+  "schema_version": "v1",
+  "kind": "basic_onboarding",
+  "valid": [
+    {
+      "name": "all_optional_skipped_marker",
+      "answers": { "onboarding_skipped_all_optional": true },
+      "skipped": []
+    },
+    {
+      "name": "regular_with_cycle_length_and_details",
+      "answers": {
+        "menarche_age_years": 12,
+        "last_period_start_date": "2026-12-01",
+        "usual_period_duration_category": "5 days",
+        "cycle_regularity": "Yes",
+        "usual_cycle_length_days": 29,
+        "usual_flow": "moderate",
+        "has_diagnosed_condition": "Yes",
+        "diagnosed_conditions_detail": "PCOS",
+        "taking_medications": "Yes",
+        "medications_detail": "Vitamin D",
+        "family_history_reproductive": "Prefer not to say",
+        "reproductive_stage": "Regular menstruating"
+      },
+      "skipped": []
+    },
+    {
+      "name": "irregular_without_cycle_length_and_skips",
+      "answers": {
+        "cycle_regularity": "No",
+        "has_diagnosed_condition": "No",
+        "taking_medications": "No"
+      },
+      "skipped": ["usual_cycle_length_days", "usual_flow", "family_history_detail"]
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown_extra_key",
+      "answers": { "unknown_field": "x" },
+      "skipped": []
+    },
+    {
+      "name": "duplicate_skip_id",
+      "answers": { "cycle_regularity": "No" },
+      "skipped": ["usual_flow", "usual_flow"]
+    },
+    {
+      "name": "answer_and_skip_overlap",
+      "answers": { "usual_flow": "light" },
+      "skipped": ["usual_flow"]
+    },
+    {
+      "name": "marker_with_real_answer",
+      "answers": { "onboarding_skipped_all_optional": true, "usual_flow": "light" },
+      "skipped": []
+    },
+    {
+      "name": "marker_false",
+      "answers": { "onboarding_skipped_all_optional": false },
+      "skipped": []
+    },
+    {
+      "name": "menarche_string_instead_of_int",
+      "answers": { "menarche_age_years": "12" },
+      "skipped": []
+    },
+    {
+      "name": "menarche_boolean_instead_of_int",
+      "answers": { "menarche_age_years": true },
+      "skipped": []
+    },
+    {
+      "name": "menarche_out_of_range",
+      "answers": { "menarche_age_years": 6 },
+      "skipped": []
+    },
+    {
+      "name": "cycle_length_when_irregular",
+      "answers": { "cycle_regularity": "No", "usual_cycle_length_days": 28 },
+      "skipped": []
+    },
+    {
+      "name": "cycle_length_out_of_range",
+      "answers": { "cycle_regularity": "Yes", "usual_cycle_length_days": 14 },
+      "skipped": []
+    },
+    {
+      "name": "usual_flow_medium_rejected",
+      "answers": { "usual_flow": "medium" },
+      "skipped": []
+    },
+    {
+      "name": "condition_detail_without_yes",
+      "answers": { "has_diagnosed_condition": "No", "diagnosed_conditions_detail": "Endo" },
+      "skipped": []
+    },
+    {
+      "name": "medication_detail_blank",
+      "answers": { "taking_medications": "Yes", "medications_detail": "   " },
+      "skipped": []
+    },
+    {
+      "name": "future_last_period_date",
+      "answers": { "last_period_start_date": "2099-01-01" },
+      "skipped": []
+    }
+  ]
+}

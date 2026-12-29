@@ -9,10 +9,12 @@ declare
   result jsonb;
   attempt int;
 begin
-  insert into auth.users(id) values(uid);
-  perform set_config('request.jwt.claim.sub',uid::text,true);
-  set local role authenticated;
   foreach zone_name in array array['Pacific/Kiritimati','Etc/GMT+12','Asia/Kolkata','UTC'] loop
+    reset role;
+    uid := gen_random_uuid();
+    insert into auth.users(id) values(uid);
+    perform set_config('request.jwt.claim.sub',uid::text,true);
+    set local role authenticated;
     local_day := (now() at time zone zone_name)::date;
     for attempt in 1..2 loop
       result := public.complete_onboarding('calendar-'||zone_name,'aaaaaaaaaaaaaaaa','Fictional',
@@ -32,7 +34,10 @@ begin
       if sqlerrm <> 'last_period_start_date cannot be in the future' then raise; end if;
     end;
   end loop;
-  if (select count(*) from public.onboarding_submissions) <> 4 or
-     (select count(*) from public.questionnaires) <> 4 then raise exception 'Duplicate submission'; end if;
+  reset role;
+  if (select count(*) from public.onboarding_submissions where idempotency_key like 'calendar-%') <> 4 or
+     (select count(*) from public.questionnaires where idempotency_key like 'calendar-%') <> 4 then
+    raise exception 'Duplicate submission';
+  end if;
 end $test$;
 rollback;
