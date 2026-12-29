@@ -47,8 +47,7 @@ export function ReviewStep({
 
   return (
     <OnboardingLayout
-      stepIndex={6}
-      totalSteps={7}
+      step="review"
       onBack={onBack}
       onNext={onSubmit}
       nextLabel={submitError ? 'Retry submit' : 'Submit'}

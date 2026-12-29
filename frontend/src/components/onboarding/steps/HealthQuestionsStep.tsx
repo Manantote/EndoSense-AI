@@ -24,8 +24,7 @@ export function HealthQuestionsStep({
 
   return (
     <OnboardingLayout
-      stepIndex={4}
-      totalSteps={7}
+      step="health"
       onBack={onBack}
       onNext={onNext}
       headerBadge={

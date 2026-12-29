@@ -300,3 +300,71 @@ test('profile edits are partial, recover from errors and survive reload', async 
   await page.keyboard.press('Escape')
   await expect(avatar).toBeFocused()
 })
+
+test('history pagination, report coverage and keyboard access', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+  await mockPatientApi(page, fakeUser.id, true)
+  await mockAuth(page, route => route.fulfill({ json: route.request().url().includes('/token') ? fakeSession() : {} }))
+  const logs = Array.from({ length: 13 }, (_, i) => ({
+    log_date: '2025-01-' + String(13 - i).padStart(2, '0'),
+    pelvic_pain: i === 0 ? 0 : null, bleeding: i === 0 ? 'none' : null,
+    symptoms: i === 0 ? [] : null,
+  }))
+  let offline = true
+  await page.route('**/patient/daily-logs**', route => {
+    const params = new URL(route.request().url()).searchParams
+    if (params.has('from')) {
+      return route.fulfill({ json: logs.filter(row => row.log_date >= params.get('from')! && row.log_date <= params.get('to')!) })
+    }
+    if (offline) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: logs.slice(Number(params.get('offset'))) })
+  })
+  await page.route('**/patient/cycles**', route => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset'))
+    return route.fulfill({ json: logs.slice(offset).map(row => ({ id: row.log_date, start_date: row.log_date })) })
+  })
+  await page.goto('/dashboard')
+  await page.getByLabel('Email address').fill(fakeUser.email)
+  await page.locator('input[name="password"]').fill('fictional-password-123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Continue to secure setup' }).click()
+  const trigger = page.getByRole('button', { name: 'View history & report' })
+  await page.getByRole('button', { name: 'Health reports' }).click()
+  await expect(trigger).toBeInViewport()
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('From', { exact: true }).fill('2025-01-12')
+  await dialog.getByLabel('Through').fill('2025-01-13')
+  await dialog.getByText('Apply dates').click()
+  await expect(dialog.getByText('2 of 2 days logged')).toBeVisible()
+  await expect(dialog.getByText(/Average recorded pain 0.0/)).toBeVisible()
+  await expect(dialog.getByText('0/10', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Bleeding reported on 0 of 1 day with an answer')).toBeVisible()
+  await dialog.getByLabel('From', { exact: true }).fill('2025-01-01')
+  await dialog.getByText('Apply dates').click()
+  await expect(dialog.getByText('13 of 13 days logged')).toBeVisible()
+  const pdf = await page.pdf({ format: 'A4' })
+  expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThan(1)
+  await page.emulateMedia({ media: 'print' })
+  await expect(trigger).toBeHidden()
+  await expect(dialog.getByText('Health summary')).toBeVisible()
+  await page.emulateMedia({ media: 'screen', colorScheme: 'light' })
+  await page.setViewportSize({ width: 360, height: 740 })
+  await dialog.getByText('Daily history').click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  offline = false
+  await dialog.getByText('Retry').click()
+  await expect(dialog.locator('article')).toHaveCount(12)
+  await dialog.getByText('Older').click()
+  await expect(dialog.getByText('2025-01-01')).toBeVisible()
+  await expect(dialog.getByText('Older')).toBeDisabled()
+  await dialog.getByText('Cycle history').click()
+  await expect(dialog.locator('article')).toHaveCount(12)
+  await dialog.getByText('Older').click()
+  await expect(dialog.getByText('Started 2025-01-01')).toBeVisible()
+  await expect(dialog.getByText('End date not recorded')).toBeVisible()
+  await dialog.getByText('Newer').click()
+  await expect(dialog.getByText('Page 1')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})

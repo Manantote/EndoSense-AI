@@ -293,11 +293,12 @@ export function createApiClient(owner: string, onExpired: () => void) {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    getDailyLogs: (params?: { from?: string; to?: string; limit?: number }) => {
+    getDailyLogs: (params?: { from?: string; to?: string; limit?: number; offset?: number }) => {
       const qs = new URLSearchParams()
       if (params?.from) qs.set('from', params.from)
       if (params?.to) qs.set('to', params.to)
       if (params?.limit) qs.set('limit', String(params.limit))
+      if (params?.offset) qs.set('offset', String(params.offset))
       const query = qs.toString()
       return request<DailyLogDto[]>(`/patient/daily-logs${query ? `?${query}` : ''}`)
     },
@@ -313,7 +314,8 @@ export function createApiClient(owner: string, onExpired: () => void) {
           medication_taken: entry.medication,
         }),
       }),
-    getCycles: (limit = 24) => request<CycleDto[]>(`/patient/cycles?limit=${limit}`),
+    getCycles: (limit = 24, offset = 0) =>
+      request<CycleDto[]>(`/patient/cycles?limit=${limit}&offset=${offset}`),
     createCycle: (payload: {
       start_date: string
       end_date?: string | null

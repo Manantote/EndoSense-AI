@@ -24,8 +24,7 @@ export function MenstrualHistoryStep({
 }: MenstrualHistoryStepProps) {
   return (
     <OnboardingLayout
-      stepIndex={3}
-      totalSteps={7}
+      step="menstrual"
       onBack={onBack}
       onNext={onNext}
       headerBadge={

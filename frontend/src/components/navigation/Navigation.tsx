@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { SignOutButton } from '@/components/auth/SignOutButton'
 import { Activity, CalendarDays, CircleHelp, FileText, HeartPulse, LayoutDashboard, Settings2, Watch, type LucideIcon } from 'lucide-react'
 
@@ -11,6 +12,27 @@ const items: { label: string; icon: LucideIcon; target?: string }[] = [
 ]
 
 export function Navigation({ onProfile }: { onProfile?: () => void }) {
+  const [active, setActive] = useState('overview')
+  useEffect(() => {
+    const update = () => {
+      const targets = items.flatMap(({ target }) => {
+        const node = target && document.getElementById(target)
+        return node ? [{ target: node.id, top: node.getBoundingClientRect().top }] : []
+      }).sort((a, b) => a.top - b.top)
+      const bottom = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
+      setActive((bottom ? targets.at(-1) : targets.filter(item => item.top <= 96).at(-1))?.target ?? 'overview')
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(document.body)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
   const go = (target?: string) => {
     if (target) {
       document.getElementById(target)?.scrollIntoView({
@@ -30,8 +52,8 @@ export function Navigation({ onProfile }: { onProfile?: () => void }) {
         <nav aria-label="Main navigation">
           {items.map(({ label, icon: Icon, target }) => (
             <button
-              className={`nav-item ${label === 'Overview' ? 'active' : ''}`}
-              aria-current={label === 'Overview' ? 'page' : undefined}
+              className={`nav-item ${target === active ? 'active' : ''}`}
+              aria-current={target === active ? 'location' : undefined}
               key={label}
               onClick={target ? () => go(target) : onProfile}
               disabled={!target && !onProfile}
@@ -57,7 +79,8 @@ export function Navigation({ onProfile }: { onProfile?: () => void }) {
             key={label}
             onClick={() => go(target)}
             aria-label={label}
-            className={label === 'Overview' ? 'active' : ''}
+            aria-current={target === active ? 'location' : undefined}
+            className={target === active ? 'active' : ''}
           >
             <Icon size={21} />
             <span>{label === 'Health reports' ? 'Reports' : label === 'My cycle' ? 'Cycle' : label}</span>

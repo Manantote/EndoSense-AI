@@ -282,7 +282,7 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
       <div className="dashboard-layout">
         <Navigation onProfile={profile ? openProfile : undefined} />
         <main id="main" className="main-content">
-          <header className="dashboard-header">
+          <header className="dashboard-header" id="overview">
             <div>
               <div className="breadcrumb">
                 My health <ChevronRight size={13} /> <strong>Overview</strong>
@@ -500,17 +500,17 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
                 </GlassCard>
               )}
 
-              {logs.data && <GlassCard className="report-card" id="reports">
+              <GlassCard className="report-card" id="reports">
                 <div className="report-art"><FileText size={28} strokeWidth={1.4} /><span /></div>
                 <div>
                   <p className="eyebrow">FOR YOUR NEXT CONVERSATION</p>
                   <h2>Your health summary</h2>
-                  <p>Take your saved history to your next appointment.</p>
+                  <p>Review check-ins, cycle dates and a printable summary.</p>
                 </div>
                 <button className="report-button" onClick={() => setReportOpen(true)}>
-                  Preview report <ArrowRight size={17} />
+                  View history &amp; report <ArrowRight size={17} />
                 </button>
-              </GlassCard>}
+              </GlassCard>
             </motion.div>
 
           <ResearchSettings api={apiClient} />
@@ -530,7 +530,7 @@ function DailyDashboard({ apiClient, date, refreshDay }: {
         }} />}
       {profileSaved && <div className="save-toast" role="status"><Check size={18} />Profile saved</div>}
       {checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current} />}
-      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} entries={entries} cycleText={cycleText} />
+      {reportOpen && <ReportDialog api={apiClient} cycleText={cycleText} onClose={() => setReportOpen(false)} />}
     </div>
   )
 }

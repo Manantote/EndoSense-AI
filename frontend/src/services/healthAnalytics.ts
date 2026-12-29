@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, parseISO, eachDayOfInterval, format, subDays } from 'date-fns'
 import type { Entry } from '@/types/health'
-import { dateKey } from '@/data/mockHealthData'
+
+const dateKey = (day: Date) => format(day, 'yyyy-MM-dd')
 
 export function recentDays(count: number, today = new Date()) {
   return eachDayOfInterval({ start: subDays(today, count - 1), end: today })

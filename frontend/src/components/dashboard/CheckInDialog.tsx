@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { localDateKey } from '@/services/apiClient'
-import { symptoms } from '@/data/mockHealthData'
+import { symptoms } from '@/data/symptoms'
 import type { Entry } from '@/types/health'
 
 const empty = (): Entry => ({

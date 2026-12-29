@@ -100,6 +100,9 @@ describe('Supabase authentication flows', () => {
     restoreSetup()
     fireEvent.click(await screen.findByRole('button', { name: /Get Started/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('progressbar', { name: 'Onboarding' })).toHaveAttribute('aria-valuetext', 'Step 2 of 7')
+    expect(localStorage.getItem('endosense_onboarding_draft')).toBeNull()
+    expect(sessionStorage.getItem('endosense_onboarding_draft')).toBeNull()
     expect(apiMock.saveOnboardingDraft).toHaveBeenCalledTimes(1)
     expect(apiMock.saveOnboardingDraft).toHaveBeenCalledWith(expect.objectContaining({
       step: 'about', expected_updated_at: null,

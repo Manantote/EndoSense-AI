@@ -43,8 +43,7 @@ const GOALS: {
 export function GoalSelectionStep({ data, error, onChange, onBack, onNext }: GoalSelectionStepProps) {
   return (
     <OnboardingLayout
-      stepIndex={5}
-      totalSteps={7}
+      step="goals"
       onBack={onBack}
       onNext={onNext}
       nextDisabled={!data.goalPreference}

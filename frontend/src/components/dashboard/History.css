@@ -1,0 +1,51 @@
+.history-sheet { --history-gap: 12px; }
+.history-options, .history-pages {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 12px 16px; flex: none;
+}
+.history-options button, .history-pages button {
+  border: 1px solid var(--soft-border); color: var(--ink); background: var(--surface);
+  min-height: 44px; border-radius: 12px; padding: 6px 10px; font-size: 13px; font-weight: 650;
+}
+.history-options button { flex: 1; }
+.history-options [aria-pressed=true], .history-sheet .primary-button {
+  background: var(--forest); color: white;
+}
+.history-sheet button:disabled { opacity: .55; cursor: default; }
+.history-sheet form.history-range {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--history-gap);
+  margin-bottom: 18px; height: auto;
+}
+.history-range label { display: grid; gap: 6px; min-width: 0; }
+.history-range input {
+  width: 100%; min-width: 0; min-height: 44px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--soft-border); border-radius: 10px; padding: 6px; font-size: 16px;
+}
+.history-range button, .history-range p { grid-column: 1 / -1; }
+.history-summary, .history-entry {
+  padding: 16px; margin-bottom: var(--history-gap); border-radius: 16px;
+  border: 1px solid var(--soft-border); overflow-wrap: anywhere; background: var(--surface);
+}
+.history-summary { background: var(--accent); }
+.history-sheet h3 { font-size: 16px; margin: 0 0 10px; }
+.history-sheet p { margin: 6px 0; line-height: 1.5; }
+.history-entry dl { margin: 0; }
+.history-entry dl div { display: grid; grid-template-columns: 40% 1fr; padding: 4px 0; }
+.history-entry dt { color: var(--muted-text); }
+.history-entry dd { margin: 0; }
+@media (max-width: 390px) {
+  .history-sheet form.history-range { grid-template-columns: minmax(0, 1fr); }
+  .history-options { padding-inline: 10px; }
+}
+@media print {
+  body:has(.history-sheet[open]) .dashboard-shell > :not(.history-sheet),
+  .history-sheet .dialog-head, .history-sheet .history-options, .history-sheet form.history-range,
+  .history-sheet button, .history-sheet::backdrop { display: none; }
+  body:has(.history-sheet[open]), body:has(.history-sheet[open]) .dashboard-shell,
+  .history-sheet.check-dialog[open], .history-sheet .dialog-scroll {
+    display: block; position: static; height: auto; width: auto; max-height: none;
+    overflow: visible; background: white; color: black; padding: 0; border: 0; box-shadow: none;
+  }
+  .history-entry, .history-summary { break-inside: avoid; background: white; }
+  .history-entry dt { color: black; }
+}
