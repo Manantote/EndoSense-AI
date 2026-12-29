@@ -27,7 +27,14 @@ it('preserves unanswered symptoms and requires a deliberate selection for none',
   expect(button('Confirm and save')).toBeDisabled()
   fireEvent.click(button('None of these'))
   fireEvent.click(button('Confirm and save'))
-  expect(save).toHaveBeenCalledWith(expect.any(String), { symptoms: [] })
+  expect(save).toHaveBeenCalledWith(expect.any(String), { symptoms: [], symptomsConfirmed: true })
+})
+
+it('shows neutral copy for legacy ambiguous empty symptoms and does not highlight None of these', () => {
+  const entry = dailyLogDtoToEntry({ log_date: '2026-12-19', pelvic_pain: 3, symptoms: [], symptoms_confirmed: null } as unknown as DailyLogDto)
+  render(<CheckInDialog open existing={entry} onClose={vi.fn()} onSave={vi.fn()} />)
+  expect(screen.getByText(/Symptom information unavailable/i)).toBeInTheDocument()
+  expect(button('None of these')).toHaveAttribute('aria-pressed', 'false')
 })
 
 it.each([{ symptoms: null }, { symptoms: [] }, { symptoms: ['bloating'] }])('preserves symptom state when editing pain only (%j)', ({ symptoms }) => {

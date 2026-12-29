@@ -8,6 +8,9 @@ describe('health analytics', () => {
     const entries = [entry('2026-12-15', 0), entry('2026-12-13', 4)]
     expect(chartPoints(entries, 7, today).map(point => point.pain)).toEqual([null, null, null, null, 4, null, 0])
     expect(weeklySummary(entries, today).count).toBe(2)
+    expect(observations(entries, today)).toContain(
+      'Pain reported on 1 of 2 answered days. 5 days have no recorded answer.',
+    )
     expect(observations(entries, today)).not.toEqual(expect.arrayContaining([expect.stringContaining('non-bleeding')]))
   })
 })

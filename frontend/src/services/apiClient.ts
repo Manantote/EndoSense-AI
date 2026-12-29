@@ -108,6 +108,7 @@ export interface DailyLogDto {
   fatigue: number | null
   period_started: boolean | null
   symptoms: string[] | null
+  symptoms_confirmed?: boolean | null
   daily_impact: 'none' | 'a_little' | 'some' | 'a_lot' | null
   medication_taken: 'yes' | 'no' | 'prefer_not_to_answer' | null
   created_at: string
@@ -193,6 +194,7 @@ export function dailyLogDtoToEntry(dto: DailyLogDto): Entry {
     bleeding: dto.bleeding ? (BLEEDING_TO_UI[dto.bleeding] ?? null) : null,
     pain: dto.pelvic_pain,
     symptoms: dto.symptoms?.map(code => SYMPTOM_TO_UI[code] ?? code) ?? null,
+    symptomsConfirmed: dto.symptoms_confirmed ?? null,
     fatigue: dto.fatigue_level ? (FATIGUE_TO_UI[dto.fatigue_level] ?? null) : null,
     impact: dto.daily_impact ? (IMPACT_TO_UI[dto.daily_impact] ?? null) : null,
     medication: dto.medication_taken ? (MED_TO_UI[dto.medication_taken] ?? null) : null,
@@ -310,6 +312,7 @@ export function createApiClient(owner: string, onExpired: () => void) {
           bleeding: entry.bleeding,
           fatigue_level: entry.fatigue,
           symptoms: entry.symptoms,
+          symptoms_confirmed: entry.symptomsConfirmed,
           daily_impact: entry.impact,
           medication_taken: entry.medication,
         }),

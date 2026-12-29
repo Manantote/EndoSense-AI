@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { differenceInCalendarDays, parseISO, subDays } from 'date-fns'
 import { X } from 'lucide-react'
 import { dailyLogDtoToEntry, localDateKey, type CycleDto, type DailyLogDto, type PatientApi } from '@/services/apiClient'
+import type { Entry } from '@/types/health'
 import './History.css'
 
 const pageSize = 12
@@ -11,12 +12,18 @@ type Range = { from: string; to: string }
 type Result = { logs: DailyLogDto[]; cycles: CycleDto[]; more: boolean }
 type Api = Pick<PatientApi, 'getDailyLogs' | 'getCycles'>
 
+function formatSymptoms(entry: Entry): string {
+  if (entry.symptoms == null) return 'Not recorded'
+  if (entry.symptoms.length > 0) return entry.symptoms.join(', ')
+  return entry.symptomsConfirmed === true ? 'No symptoms reported' : 'Symptom information unavailable'
+}
+
 function CheckInRecord({ row }: { row: DailyLogDto }) {
   const entry = dailyLogDtoToEntry(row)
   const answers = [
     ['Pain', entry.pain == null ? null : `${entry.pain}/10`],
     ['Bleeding', entry.bleeding],
-    ['Symptoms', entry.symptoms == null ? null : entry.symptoms.join(', ') || 'None'],
+    ['Symptoms', formatSymptoms(entry)],
     ['Fatigue', entry.fatigue ?? row.fatigue],
     ['Daily impact', entry.impact],
     ['Medication', entry.medication],
@@ -57,6 +64,8 @@ function Records({ api, section, range, page, move }: {
   if (!result) return <p role="status">Loading records...</p>
   const { logs, cycles, more } = result
   const pain = logs.flatMap(row => row.pelvic_pain == null ? [] : [row.pelvic_pain])
+  const painPositive = pain.filter(score => score > 0).length
+  const painMissing = Math.max(0, days - pain.length)
   const answered = logs.filter(row => row.bleeding != null)
   const bleeding = answered.filter(row => row.bleeding !== 'none')
   return <>
@@ -64,12 +73,14 @@ function Records({ api, section, range, page, move }: {
       <h3>Health summary</h3>
       <p>{range.from} through {range.to}</p>
       <strong>{logs.length} of {days} days logged</strong>
-      <p>{pain.length ? `Average recorded pain ${(pain.reduce((a, b) => a + b, 0) / pain.length).toFixed(1)}/10 across ${pain.length} ${pain.length === 1 ? 'entry' : 'entries'}` : 'No pain ratings recorded'}</p>
+      <p>{pain.length
+        ? `Pain reported on ${painPositive} of ${pain.length} answered ${pain.length === 1 ? 'day' : 'days'}. ${painMissing} ${painMissing === 1 ? 'day has' : 'days have'} no recorded answer. Average recorded pain ${(pain.reduce((a, b) => a + b, 0) / pain.length).toFixed(1)}/10.`
+        : `No pain ratings recorded. ${days} ${days === 1 ? 'day has' : 'days have'} no recorded answer.`}</p>
       <p>{answered.length ? `Bleeding reported on ${bleeding.length} of ${answered.length} ${answered.length === 1 ? 'day' : 'days'} with an answer` : 'No bleeding answers recorded'}</p>
       <p>Missing answers are excluded. This summary describes your entries and cannot diagnose a condition.</p>
       {logs.length > 0 && <button type="button" className="primary-button" onClick={() => window.print()}>Print or save PDF</button>}
     </section>}
-    {!logs.length && !cycles.length && <p role="status">{summary ? 'No check-ins for these dates.' : 'No records on this page.'}</p>}
+    {!logs.length && !cycles.length && <p role="status">{summary ? 'No check-in recorded for these dates.' : 'No records on this page.'}</p>}
     {logs.map(row => <CheckInRecord key={row.log_date} row={row} />)}
     {cycles.map(row => <article className="history-entry" key={row.id}>
       <h3>Started {row.start_date}</h3>

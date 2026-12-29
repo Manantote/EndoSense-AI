@@ -9,6 +9,7 @@ const empty = (): Entry => ({
   bleeding: null,
   pain: null,
   symptoms: null,
+  symptomsConfirmed: null,
   fatigue: null,
   impact: null,
   medication: null,
@@ -29,8 +30,8 @@ export function CheckInDialog({
   const [initial] = useState<Entry>(existing ?? empty)
   const [draft, setDraft] = useState(initial)
   const selected = draft.symptoms ?? []
-  const fields = ['pain', 'bleeding', 'symptoms', 'fatigue', 'impact', 'medication'] as const
-  const changed = fields.filter(key => JSON.stringify(initial[key]) !== JSON.stringify(draft[key]))
+  const fields = ['pain', 'bleeding', 'symptoms', 'symptomsConfirmed', 'fatigue', 'impact', 'medication'] as const
+  const changed = fields.filter(key => JSON.stringify(initial[key] ?? null) !== JSON.stringify(draft[key] ?? null))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -126,28 +127,26 @@ export function CheckInDialog({
           </fieldset>
           <fieldset>
             <legend>Other symptoms</legend>
-            {initial.symptoms?.length === 0 && draft.symptoms === initial.symptoms && (
-              <p>No symptoms were listed. Older check-ins may have skipped this question.</p>
+            {initial.symptoms?.length === 0 && initial.symptomsConfirmed !== true && draft.symptoms === initial.symptoms && (
+              <p>Symptom information unavailable. This older check-in did not confirm whether this question was skipped.</p>
             )}
             <div className="choice-row">
               <button type="button" className="choice" aria-pressed={draft.symptoms === null}
-                onClick={() => update('symptoms', null)}>Not answered</button>
-              <button type="button" className="choice" aria-pressed={draft.symptoms?.length === 0}
-                onClick={() => update('symptoms', [])}>None of these</button>
+                onClick={() => setDraft(prev => ({ ...prev, symptoms: null, symptomsConfirmed: null }))}>Not answered</button>
+              <button type="button" className="choice" aria-pressed={draft.symptoms?.length === 0 && draft.symptomsConfirmed === true}
+                onClick={() => setDraft(prev => ({ ...prev, symptoms: [], symptomsConfirmed: true }))}>None of these</button>
               {symptoms.map(value => (
                 <button
                   type="button"
                   aria-pressed={selected.includes(value)}
                   className="choice"
                   key={value}
-                  onClick={() =>
-                    update(
-                      'symptoms',
-                      selected.includes(value)
-                        ? (selected.length === 1 ? null : selected.filter(item => item !== value))
-                        : [...selected, value],
-                    )
-                  }
+                  onClick={() => {
+                    const next = selected.includes(value)
+                      ? (selected.length === 1 ? null : selected.filter(item => item !== value))
+                      : [...selected, value]
+                    setDraft(prev => ({ ...prev, symptoms: next, symptomsConfirmed: next ? true : null }))
+                  }}
                 >
                   {value}
                 </button>
