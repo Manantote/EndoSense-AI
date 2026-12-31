@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.calendar_day import today
 from app.schemas.common import CycleFlowLevel, CycleSource, normalize_cycle_flow
 
 
@@ -29,12 +30,14 @@ class CycleCreateRequest(BaseModel):
     @field_validator("start_date")
     @classmethod
     def _start_date_bounds(cls, value: date) -> date:
-        if value < date(1900, 1, 1) or value > date.today():
+        if value < date(1900, 1, 1) or value > today():
             raise ValueError("start_date must be between 1900-01-01 and today.")
         return value
 
     @model_validator(mode="after")
     def _validate_range(self) -> CycleCreateRequest:
+        if self.end_date is not None and self.end_date > today():
+            raise ValueError("End date cannot be in the future.")
         if self.end_date is not None and self.end_date < self.start_date:
             raise ValueError("end_date cannot be earlier than start_date.")
         return self

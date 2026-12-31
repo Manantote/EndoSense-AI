@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, Query, status
 from app.api.dependencies import get_current_user, get_user_db
 from app.core.security import AuthenticatedUser
 from app.schemas.common import ConsentPurpose
-from app.schemas.consent import ConsentCreateRequest, ConsentResponse
+from app.schemas.consent import (
+    ConsentCreateRequest, ConsentResponse, ResearchStatus, current_research_status,
+)
 from app.services.supabase_client import SupabaseRestClient
 
 router = APIRouter(prefix="/patient", tags=["Consents"])
@@ -27,7 +29,7 @@ async def list_consents(
 ) -> list[ConsentResponse]:
     params: dict[str, str] = {
         "user_id": f"eq.{current_user.user_id}",
-        "order": "captured_at.desc",
+        "order": "captured_at.desc,id.desc",
         "limit": str(limit),
         "offset": str(offset),
     }
@@ -35,6 +37,18 @@ async def list_consents(
         params["purpose"] = f"eq.{purpose}"
     rows = await db.select("consent_records", params=params)
     return [ConsentResponse(**row) for row in rows]
+
+
+@router.get("/consents/research/current", response_model=ResearchStatus)
+async def research_status(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: SupabaseRestClient = Depends(get_user_db),
+) -> ResearchStatus:
+    rows = await db.select("consent_records", params={
+        "user_id": f"eq.{current_user.user_id}", "purpose": "eq.research",
+        "order": "captured_at.desc,id.desc", "limit": "2",
+    })
+    return current_research_status([ConsentResponse(**row) for row in rows])
 
 
 @router.post(

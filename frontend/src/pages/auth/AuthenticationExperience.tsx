@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { SignOutButton } from '@/components/auth/SignOutButton'
+import { useAuth } from '@/providers/auth-context'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Eye, EyeOff, Heart, Leaf, LockKeyhole, Mail, Sparkles } from 'lucide-react'
 import { useTheme } from '@/providers/theme-context'
@@ -29,7 +31,10 @@ export function AuthenticationExperience() {
   const [intro, setIntro] = useState(() => !prefersReducedMotion && !sessionStorage.getItem('endosense-intro-seen'))
   const [waveActive, setWaveActive] = useState(false)
   const [concealed, setConcealed] = useState(false)
-  const [welcomeName, setWelcomeName] = useState('friend')
+  const { user } = useAuth()
+  const [welcomeId, setWelcomeId] = useState<string | null>(null)
+  const preferredName = user?.user_metadata?.preferred_name
+  const welcomeName = typeof preferredName === 'string' && preferredName.trim() || 'friend'
   const [resendCooldown, setResendCooldown] = useState(0)
   const submissionLock = useRef(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -169,7 +174,7 @@ export function AuthenticationExperience() {
         if (error) throw error
         if (!data.session || !data.user) throw new Error('Authentication did not return a valid session.')
         clearPasswordFields()
-        setWelcomeName(typeof data.user.user_metadata?.preferred_name === 'string' ? data.user.user_metadata.preferred_name : 'friend')
+        setWelcomeId(data.user.id)
         setState('confirming')
         await new Promise(resolve => window.setTimeout(resolve, 380))
         setState('success')
@@ -186,7 +191,7 @@ export function AuthenticationExperience() {
         if (error) throw error
         if (data.session && data.user) {
           clearPasswordFields()
-          setWelcomeName(preferredName || 'friend')
+          setWelcomeId(data.user.id)
           setState('confirming')
           await new Promise(resolve => window.setTimeout(resolve, 380))
           setState('success')
@@ -239,6 +244,9 @@ export function AuthenticationExperience() {
     return 'We could not sign you in. Check your details and try again.'
   }
 
+  if (success && user?.id !== welcomeId) return <Navigate to="/" replace />
+  if (user && state === 'idle' && mode === 'sign-in') return <Navigate to="/" replace />
+
   const title = mode === 'sign-in' ? 'Welcome back.' : mode === 'sign-up' ? 'Create your account.' : mode === 'recovery' ? 'Reset your password.' : 'Verify your email.'
   const subtitle = mode === 'sign-in' ? 'Sign in to your EndoSense account.' : mode === 'sign-up' ? 'A private space to understand your health.' : mode === 'recovery' ? 'We’ll send a reset link if an account exists.' : 'Resend verification after account setup is connected.'
 
@@ -266,7 +274,7 @@ export function AuthenticationExperience() {
           <svg className={`auth-liquid ${waveActive?'is-active':''}`} viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="liquid-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#143d31"/><stop offset=".54" stopColor="#24644a"/><stop offset="1" stopColor="#43815d"/></linearGradient></defs><path ref={waveRef}/></svg>
         </section>
         <section className="auth-shell glass auth-face auth-face-back" aria-label="Authentication welcome" aria-hidden={!success} inert={!success}>
-          <div className="welcome-scene"><div className="welcome-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m13 24 7 7 15-16"/></svg></div><span className="auth-kicker">SIGNED IN</span><h1>Welcome, {welcomeName}.</h1><p>Your session is confirmed.</p><div className="welcome-particles" aria-hidden="true"><i/><i/><i/><i/><i/></div><button className="auth-submit welcome-continue" onClick={()=>navigate('/onboarding', { replace: true })}>Continue to secure setup</button><button className="auth-secondary" onClick={()=>{setState('idle');setNotice('');setShowPassword(false)}}>Return to sign in</button></div>
+          <div className="welcome-scene"><div className="welcome-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m13 24 7 7 15-16"/></svg></div><span className="auth-kicker">SIGNED IN</span><h1>Welcome, {welcomeName}.</h1><p>Your session is confirmed.</p><div className="welcome-particles" aria-hidden="true"><i/><i/><i/><i/><i/></div><button className="auth-submit welcome-continue" onClick={()=>navigate('/onboarding', { replace: true })}>Continue to secure setup</button><SignOutButton placement="welcome" /></div>
           <div className="welcome-illustration" aria-hidden="true"><div className="illus-orbit"/><div className="illus-leaf leaf-a"/><div className="illus-leaf leaf-b"/><div className="illus-leaf leaf-c"/><div className="illus-center"><Heart size={34}/></div></div>
         </section>
       </div>

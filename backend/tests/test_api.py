@@ -73,12 +73,9 @@ class FakeInMemorySupabase:
             self.store[table].append(row)
             return dict(row)
 
-        if table == "onboarding_drafts" and on_conflict == "user_id" and merge_duplicates:
-            for existing in self.store[table]:
-                if existing["user_id"] == self.user_id:
-                    existing.update(row)
-                    existing["updated_at"] = NOW_ISO
-                    return dict(existing)
+        if table == "onboarding_drafts":
+            if any(item["user_id"] == self.user_id for item in self.store[table]):
+                raise ApiError(409, "conflict", "Draft already exists.")
             row.setdefault("created_at", NOW_ISO)
             row["updated_at"] = NOW_ISO
             self.store[table].append(row)
@@ -121,6 +118,10 @@ class FakeInMemorySupabase:
         updated = []
         for existing in self.store[table]:
             if existing.get("user_id") == self.user_id:
+                if "log_date" in filters and filters["log_date"] != "eq." + existing["log_date"]:
+                    continue
+                if "updated_at" in filters and filters["updated_at"] != "eq." + existing["updated_at"]:
+                    continue
                 existing.update(payload)
                 existing["updated_at"] = NOW_ISO
                 updated.append(dict(existing))
@@ -143,6 +144,8 @@ class FakeInMemorySupabase:
                 replayed["replayed"] = True
                 return replayed
 
+        draft = next((d for d in self.store["onboarding_drafts"] if d["user_id"] == self.user_id), None)
+        assert payload["p_expected_updated_at"] == (draft["updated_at"] if draft else None)
         q_id = str(uuid4())
         c_id = None
         await self.insert(
@@ -311,7 +314,7 @@ def test_full_fictional_patient_workflow_and_isolation():
             "questionnaire_version": "v1",
             "schema_version": "v1",
             "answers": {"menarche_age_years": 12},
-            "skipped_question_ids": ["weight_kg"],
+            "skipped_question_ids": ["usual_flow"],
             "goal_preference": "Track and Assess",
         },
     )
@@ -334,7 +337,7 @@ def test_full_fictional_patient_workflow_and_isolation():
         "goal_preference": "both",
         "questionnaire_version": "v1",
         "schema_version": "v1",
-        "answers": {"menarche_age_years": 12, "cycle_regularity": "regular"},
+        "answers": {"menarche_age_years": 12, "cycle_regularity": "Yes"},
         "skipped_question_ids": [],
         "terms_privacy_accepted": True,
         "terms_policy_version": "v1",
@@ -343,6 +346,10 @@ def test_full_fictional_patient_workflow_and_isolation():
         "last_period_start_date": "2026-12-05",
         "usual_flow": "Medium",
     }
+    stale = dict(payload, expected_updated_at="2020-01-01T00:00:00Z")
+    assert client.post("/api/v1/patient/onboarding/complete", json=stale).status_code == 409
+    assert not store["questionnaires"]
+    payload["expected_updated_at"] = draft.json()["updated_at"]
     done_1 = client.post("/api/v1/patient/onboarding/complete", json=payload)
     assert done_1.status_code == 200
     assert done_1.json()["replayed"] is False
@@ -354,6 +361,14 @@ def test_full_fictional_patient_workflow_and_isolation():
     assert done_2.json()["questionnaire_id"] == done_1.json()["questionnaire_id"]
     assert len(store["questionnaires"]) == 1
     assert len(store["consent_records"]) == 2
+
+    # A remount or another tab may generate a fresh client key.
+    replay = client.post("/api/v1/patient/onboarding/complete", json=dict(payload, idempotency_key="new-tab-retry"))
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    assert replay.json()["questionnaire_id"] == done_1.json()["questionnaire_id"]
+    assert len(store["onboarding_submissions"]) == 1
+    assert len(store["consent_records"]) == 2
+    assert client.put("/api/v1/patient/onboarding", json={"step": "basic"}).status_code == 409
 
     # 5. Reuse same idempotency key with different data -> 409 conflict
     tampered = dict(payload, goal_preference="tracking")
@@ -371,7 +386,7 @@ def test_full_fictional_patient_workflow_and_isolation():
     assert profile.json()["age_years"] == 25
     assert profile.json()["date_of_birth"] is None
 
-    # 8. Submit additional historical questionnaire
+    # 8. Unapproved historical writes are blocked. Existing records stay readable.
     q = client.post(
         "/api/v1/questionnaires",
         json={
@@ -381,8 +396,11 @@ def test_full_fictional_patient_workflow_and_isolation():
             "answers": {"pain_impact_work": "some"},
         },
     )
-    assert q.status_code == 201
-    q_id = q.json()["id"]
+    assert q.status_code == 422
+    q_id = done_1.json()["questionnaire_id"]
+    store["questionnaires"].append(dict(store["questionnaires"][0], id=str(uuid4()),
+                                       kind="historical_assessment", version="legacy"))
+    assert client.get("/api/v1/questionnaires").json()[-1]["questionnaire_version"] == "legacy"
     assert client.get(f"/api/v1/questionnaires/{q_id}").status_code == 200
 
     # 9. Record cycle & test daily log upsert (NULL vs 0)
@@ -430,3 +448,142 @@ def test_full_fictional_patient_workflow_and_isolation():
     assert client.get("/api/v1/patient/consents").json() == []
     assert client.get(f"/api/v1/questionnaires/{q_id}").status_code == 404
     assert client.get("/api/v1/questionnaires").json() == []
+
+
+def test_partial_daily_edit_preserves_omissions_and_explicit_clears():
+    client = _make_client(_new_store(), {"id": USER_A})
+    path = "/api/v1/patient/daily-logs/2026-12-19"
+    assert client.put(path, json={}).status_code == 422
+    assert client.put(path, json={"symptoms": None}).status_code == 422
+    entry = {"fatigue": 7, "period_started": False, "symptoms": ["Bloating"], "pelvic_pain": 4}
+    first = client.put(path, json=entry).json()
+    edited = client.put(path, json={"pelvic_pain": 0}).json()
+    assert edited["id"] == first["id"]
+    assert edited["fatigue"] == 7 and edited["period_started"] is False
+    assert edited["pelvic_pain"] == 0 and edited["symptoms"] == ["bloating"]
+    for value in ([], None):
+        changed = client.put(path, json={"symptoms": value}).json()
+        assert changed["symptoms"] == value and changed["pelvic_pain"] == 0
+        assert client.get("/api/v1/patient/daily-logs").json()[0]["symptoms"] == value
+
+
+def test_draft_rejects_stale_checkpoints():
+    client = _make_client(_new_store(), {"id": USER_A})
+    path = "/api/v1/patient/onboarding"
+    draft = client.put(path, json={"step": "basic"}).json()
+    assert client.put(path, json={"step": "about"}).status_code == 409
+    update = {"step": "health", "expected_updated_at": draft["updated_at"]}
+    assert client.put(path, json=update).status_code == 200
+    stale = {"step": "basic", "expected_updated_at": "2020-01-01T00:00:00Z"}
+    assert client.put(path, json=stale).status_code == 409
+    assert client.get(path).json()["current_step"] == "health"
+    assert client.get("/api/v1/me").json()["onboarding_status"] == "in_progress"
+
+
+def test_invalid_answers_and_private_errors_are_rejected_before_writes():
+    store = _new_store()
+    client = _make_client(store, {"id": USER_A})
+    marker = "fictional-private-key"
+    for path, body in [
+        ("/patient/daily-logs/2026-01-01", {"symptoms": [marker]}),
+        ("/patient/daily-logs/2026-01-01", {"symptoms": [123]}),
+        ("/patient/daily-logs/2026-01-01", {"symptoms": {marker: 1}}),
+        ("/patient/daily-logs/2026-01-01", {"bleeding": []}),
+        ("/patient/daily-logs/2999-01-01", {"pelvic_pain": 0}),
+        ("/patient/cycles", {"start_date": "2026-01-01", "end_date": "2999-01-01"}),
+        ("/patient/onboarding", {"step": "basic", marker: "private"}),
+        ("/patient/onboarding", {"step": "basic", "schema_version": "unknown"}),
+        ("/patient/onboarding", {"step": "basic", "answers": {marker: True}}),
+        ("/patient/onboarding/complete", {"display_name": {}, "goal_preference": 1}),
+    ]:
+        method = client.put if "daily-logs" in path or path.endswith("onboarding") else client.post
+        response = method("/api/v1" + path, json=body, headers={"X-Request-ID": marker})
+        assert response.status_code == 422
+        assert marker not in response.text and marker not in response.headers["X-Request-ID"]
+    assert not any(store.values())
+
+
+def test_research_withdrawal_and_policy_history_are_independent():
+    store = _new_store()
+    user = {"id": USER_A}
+    client = _make_client(store, user)
+    path = "/api/v1/patient/consents"
+    current = path + "/research/current"
+    assert client.get(current).json() == {"decision": "unanswered", "eligible": False}
+    for i, (purpose, decision, expected) in enumerate([
+        ("research", "declined", False), ("research", "granted", True),
+        ("doctor_report_sharing", "withdrawn", True), ("research", "withdrawn", False),
+    ]):
+        response = client.post(path, json={"purpose": purpose, "decision": decision, "policy_version": "v1"})
+        assert response.status_code == 201
+        store["consent_records"][-1]["captured_at"] = f"2026-11-01T00:00:0{i}Z"
+        assert client.get(current).json()["eligible"] is expected
+    assert len(store["consent_records"]) == 4
+    assert client.put("/api/v1/patient/daily-logs/2026-01-01", json={"pelvic_pain": 0}).status_code == 200
+    user["id"] = USER_B
+    assert client.get(current).json()["decision"] == "unanswered"
+
+
+def test_incompatible_snapshot_cannot_be_replaced():
+    store = _new_store()
+    client = _make_client(store, {"id": USER_A})
+    path = "/api/v1/patient/onboarding"
+    draft = client.put(path, json={"step": "basic"}).json()
+    store["onboarding_drafts"][0]["schema_version"] = "older"
+    assert client.get(path).json()["compatible"] is False
+    assert client.put(path, json={"step": "about", "expected_updated_at": draft["updated_at"]}).status_code == 409
+    assert store["onboarding_drafts"][0]["current_step"] == "basic"
+
+
+def test_patient_calendar_boundaries():
+    from datetime import timedelta
+    client = _make_client(_new_store(), {"id": USER_A})
+    path = "/api/v1/patient/daily-logs/"
+    for offset in (-720, 0, 840):
+        local = (datetime.now(timezone.utc) + timedelta(minutes=offset)).date()
+        headers = {"X-UTC-Offset-Minutes": str(offset)}
+        for day, expected in [(local, 200), (local + timedelta(days=1), 422)]:
+            assert client.put(path + day.isoformat(), headers=headers, json={"pelvic_pain": 0}).status_code == expected
+    assert client.put(path + "2026-01-01", headers={"X-UTC-Offset-Minutes": "900"},
+                      json={"pelvic_pain": 0}).status_code == 422
+
+
+def test_only_current_unambiguous_research_grant_qualifies():
+    from app.schemas.consent import ConsentResponse, current_research_status
+    event = ConsentResponse(id=uuid4(), purpose="research", decision="granted", capture_source="settings",
+                            policy_version="v1", captured_at=NOW_ISO)
+    assert current_research_status([event]).eligible
+    assert not current_research_status([event.model_copy(update={"policy_version": "legacy"})]).eligible
+    assert not current_research_status([event, event.model_copy(update={"decision": "declined"})]).eligible
+    assert not current_research_status([event, event.model_copy(update={"decision": "withdrawn"})]).eligible
+
+
+def test_onboarding_at_local_midnight(monkeypatch):
+    from datetime import timedelta
+    from app.core import calendar_day
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(calendar_day, "datetime", Clock)
+    path = "/api/v1/patient/onboarding/complete"
+    for offset, zone in [(840, "Pacific/Kiritimati"), (-720, "Etc/GMT+12"), (330, "Asia/Kolkata")]:
+        store = _new_store()
+        client = _make_client(store, {"id": USER_A})
+        headers = {"X-UTC-Offset-Minutes": str(offset)}
+        day = "2027-01-01"
+        payload = dict(idempotency_key="midnight-test", display_name="Fictional", age_years=25,
+                       timezone=zone, goal_preference="tracking", terms_privacy_accepted=True,
+                       answers={"last_period_start_date": day}, last_period_start_date=day)
+        midnight = datetime(2027, 1, 1, tzinfo=timezone(timedelta(minutes=offset)))
+        instant = midnight - timedelta(seconds=1)
+        assert client.post(path, headers=headers, json=payload).status_code == 422
+        instant = midnight
+        first = client.post(path, headers=headers, json=payload)
+        assert first.status_code == 200 and not first.json()["replayed"]
+        instant += timedelta(seconds=1)
+        retry = client.post(path, headers=headers, json=payload)
+        assert retry.status_code == 200 and retry.json()["replayed"]
+        assert len(store["questionnaires"]) == len(store["onboarding_submissions"]) == 1

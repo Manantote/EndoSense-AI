@@ -15,7 +15,7 @@ const inputBaseClass =
 
 export function BasicInfoStep({ data, errors, onChange, onBack, onNext }: BasicInfoStepProps) {
   return (
-    <OnboardingLayout stepIndex={2} totalSteps={7} onBack={onBack} onNext={onNext}>
+    <OnboardingLayout step="basic" onBack={onBack} onNext={onNext}>
       <div className="space-y-6">
         <div>
           <h1 className="font-['Manrope_Variable',Manrope,sans-serif] text-2xl sm:text-[30px] font-extrabold tracking-tight text-[#252b28] dark:text-[var(--ink)] leading-[1.2]">

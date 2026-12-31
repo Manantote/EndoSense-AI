@@ -1,6 +1,6 @@
 # Questionnaire architecture
 
-**Status:** Proposed; question wording, clinical mapping and requiredness need team and clinician review. Maintain separate questionnaire types and version each stable schema.
+See the [implemented V2 data contract](questionnaire_data_contract.md) for exact versions, conditional fields, skip semantics and API boundaries. Basic onboarding and daily tracking are active. The historical questionnaire is a disabled preview. The design below includes proposals that still need team and clinician review.
 
 ## 1. Basic onboarding questionnaire
 

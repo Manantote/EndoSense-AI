@@ -5,7 +5,8 @@ export type Entry = {
   date: string
   bleeding: Bleeding | null
   pain: number | null
-  symptoms: string[]
+  symptoms: string[] | null
+  symptomsConfirmed?: boolean | null
   fatigue: Fatigue | null
   impact: string | null
   medication: Medication | null

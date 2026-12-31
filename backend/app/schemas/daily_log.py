@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.common import (
     BleedingLevel,
@@ -34,14 +34,23 @@ class DailyLogUpsertRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    pelvic_pain: int | None = Field(default=None, ge=0, le=10)
+    pelvic_pain: int | None = Field(default=None, strict=True, ge=0, le=10)
     bleeding: str | None = None
     fatigue_level: str | None = None
-    fatigue: int | None = Field(default=None, ge=0, le=10)
-    period_started: bool | None = None
+    fatigue: int | None = Field(default=None, strict=True, ge=0, le=10)
+    period_started: bool | None = Field(default=None, strict=True)
     symptoms: list[str] | None = None
+    symptoms_confirmed: bool | None = Field(default=None, strict=True)
     daily_impact: str | None = None
     medication_taken: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_symptom_confirmation(self) -> DailyLogUpsertRequest:
+        if self.symptoms_confirmed is False:
+            raise ValueError("symptoms_confirmed must be true or null.")
+        if self.symptoms_confirmed is True and self.symptoms is None:
+            raise ValueError("symptoms_confirmed requires a non-null symptoms list.")
+        return self
 
     @field_validator("bleeding", mode="before")
     @classmethod
@@ -78,6 +87,7 @@ class DailyLogResponse(BaseModel):
     fatigue: int | None = None
     period_started: bool | None = None
     symptoms: list[SymptomCode] | None = None
+    symptoms_confirmed: bool | None = None
     daily_impact: DailyImpact | None = None
     medication_taken: MedicationTaken | None = None
     created_at: datetime

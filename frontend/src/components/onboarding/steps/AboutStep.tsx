@@ -141,7 +141,7 @@ function CalendarPreview() {
 
 export function AboutStep({ onBack, onNext }: AboutStepProps) {
   return (
-    <OnboardingLayout stepIndex={1} onBack={onBack} onNext={onNext}>
+    <OnboardingLayout step="about" onBack={onBack} onNext={onNext}>
       <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
         {/* Left: Copy + 3 Feature Cards */}
         <div className="md:col-span-6 space-y-5">

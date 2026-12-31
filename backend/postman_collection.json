@@ -36,7 +36,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"step\": \"menstrual\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12 },\n  \"skipped_question_ids\": [\"weight_kg\"],\n  \"goal_preference\": \"Track and Assess\"\n}"
+          "raw": "{\n  \"step\": \"menstrual\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12 },\n  \"skipped_question_ids\": [\"usual_flow\"],\n  \"goal_preference\": \"Track and Assess\"\n}"
         },
         "url": "{{baseUrl}}/patient/onboarding"
       }
@@ -51,7 +51,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"idempotency_key\": \"{{idempotencyKey}}\",\n  \"display_name\": \"Anaya Fictional\",\n  \"age_years\": 25,\n  \"height_cm\": 161,\n  \"weight_kg\": 56,\n  \"timezone\": \"Asia/Kolkata\",\n  \"goal_preference\": \"both\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12, \"cycle_regularity\": \"regular\" },\n  \"skipped_question_ids\": [],\n  \"terms_privacy_accepted\": true,\n  \"terms_policy_version\": \"v1\",\n  \"research_consent_decision\": \"declined\",\n  \"research_policy_version\": \"v1\",\n  \"last_period_start_date\": \"2026-12-05\",\n  \"usual_flow\": \"Medium\"\n}"
+          "raw": "{\n  \"idempotency_key\": \"{{idempotencyKey}}\",\n  \"display_name\": \"Anaya Fictional\",\n  \"age_years\": 25,\n  \"height_cm\": 161,\n  \"weight_kg\": 56,\n  \"timezone\": \"Asia/Kolkata\",\n  \"goal_preference\": \"both\",\n  \"questionnaire_version\": \"v1\",\n  \"schema_version\": \"v1\",\n  \"answers\": { \"menarche_age_years\": 12, \"cycle_regularity\": \"Yes\" },\n  \"skipped_question_ids\": [],\n  \"terms_privacy_accepted\": true,\n  \"terms_policy_version\": \"v1\",\n  \"research_consent_decision\": \"declined\",\n  \"research_policy_version\": \"v1\",\n  \"last_period_start_date\": \"2026-12-05\",\n  \"usual_flow\": \"Medium\"\n}"
         },
         "url": "{{baseUrl}}/patient/onboarding/complete"
       }

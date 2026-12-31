@@ -24,8 +24,9 @@ def map_postgrest_error(response: httpx.Response) -> ApiError:
         body = response.json()
         if isinstance(body, dict):
             pg_code = str(body.get("code", ""))
-            raw_msg = str(body.get("message", ""))
             # Keep error messages safe — never leak row payloads
+            if pg_code in ("40001", "PT409"):
+                return ApiError(409, "stale_draft", "Setup changed elsewhere. Reload before continuing.")
             if pg_code == "23505":
                 return ApiError(
                     409,
@@ -33,7 +34,7 @@ def map_postgrest_error(response: httpx.Response) -> ApiError:
                     "Resource conflicts with an existing record or idempotency key.",
                 )
             if pg_code in ("23514", "22023", "22P02"):
-                return ApiError(400, "invalid_input", raw_msg or "Input violated data constraints.")
+                return ApiError(400, "invalid_input", "Check the selected values and dates.")
             if pg_code == "42501":
                 return ApiError(403, "forbidden", "Operation is not permitted for this user.")
             if pg_code == "PGRST116":

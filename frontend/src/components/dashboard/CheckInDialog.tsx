@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { localDateKey } from '@/services/apiClient'
-import { symptoms } from '@/data/mockHealthData'
+import { symptoms } from '@/data/symptoms'
 import type { Entry } from '@/types/health'
 
 const empty = (): Entry => ({
   date: localDateKey(new Date()),
   bleeding: null,
   pain: null,
-  symptoms: [],
+  symptoms: null,
+  symptomsConfirmed: null,
   fatigue: null,
   impact: null,
   medication: null,
@@ -22,11 +23,19 @@ export function CheckInDialog({
 }: {
   open: boolean
   onClose: () => void
-  onSave: (entry: Entry) => Promise<void>
+  onSave: (date: string, changes: Partial<Omit<Entry, 'date'>>) => Promise<void>
   existing?: Entry
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [draft, setDraft] = useState<Entry>(existing ?? empty)
+  const [initial] = useState<Entry>(existing ?? empty)
+  const [draft, setDraft] = useState(initial)
+  const selected = draft.symptoms ?? []
+  const fields = ['pain', 'bleeding', 'symptoms', 'symptomsConfirmed', 'fatigue', 'impact', 'medication'] as const
+  const changed = fields.filter(key => JSON.stringify(initial[key] ?? null) !== JSON.stringify(draft[key] ?? null))
+  // A confirmation change reinterprets even a byte-identical legacy [].
+  if (changed.includes('symptomsConfirmed') && !changed.includes('symptoms')) {
+    changed.push('symptoms')
+  }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -42,10 +51,11 @@ export function CheckInDialog({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (saving || !changed.length) return
     setSaving(true)
     setError(null)
     try {
-      await onSave(draft)
+      await onSave(draft.date, Object.fromEntries(changed.map(key => [key, draft[key]])))
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save check-in.')
@@ -55,19 +65,19 @@ export function CheckInDialog({
   }
 
   return (
-    <dialog ref={ref} className="check-dialog" onClose={onClose} onCancel={onClose} aria-labelledby="check-title">
+    <dialog ref={ref} className="check-dialog" onClose={onClose} onCancel={event => saving ? event.preventDefault() : onClose()} aria-labelledby="check-title">
       <div className="dialog-head">
         <div>
           <p className="eyebrow">A moment for yourself</p>
           <h2 id="check-title">Daily check-in</h2>
           <p>Record only what you know today. Every question is optional.</p>
         </div>
-        <button className="icon-button" aria-label="Close check-in" onClick={onClose}>
+        <button className="icon-button" aria-label="Close check-in" disabled={saving} onClick={onClose}>
           <X size={20} />
         </button>
       </div>
       <form onSubmit={event => void handleSubmit(event)}>
-        <div className="dialog-scroll">
+        <div className="dialog-scroll" inert={saving}>
           <fieldset>
             <legend>Bleeding level</legend>
             <div className="choice-row">
@@ -121,21 +131,26 @@ export function CheckInDialog({
           </fieldset>
           <fieldset>
             <legend>Other symptoms</legend>
+            {initial.symptoms?.length === 0 && initial.symptomsConfirmed !== true && draft.symptoms === initial.symptoms && (
+              <p>Symptom information unavailable. This older check-in did not confirm whether this question was skipped.</p>
+            )}
             <div className="choice-row">
+              <button type="button" className="choice" aria-pressed={draft.symptoms === null}
+                onClick={() => setDraft(prev => ({ ...prev, symptoms: null, symptomsConfirmed: null }))}>Not answered</button>
+              <button type="button" className="choice" aria-pressed={draft.symptoms?.length === 0 && draft.symptomsConfirmed === true}
+                onClick={() => setDraft(prev => ({ ...prev, symptoms: [], symptomsConfirmed: true }))}>None of these</button>
               {symptoms.map(value => (
                 <button
                   type="button"
-                  aria-pressed={draft.symptoms.includes(value)}
+                  aria-pressed={selected.includes(value)}
                   className="choice"
                   key={value}
-                  onClick={() =>
-                    update(
-                      'symptoms',
-                      draft.symptoms.includes(value)
-                        ? draft.symptoms.filter(item => item !== value)
-                        : [...draft.symptoms, value],
-                    )
-                  }
+                  onClick={() => {
+                    const next = selected.includes(value)
+                      ? (selected.length === 1 ? null : selected.filter(item => item !== value))
+                      : [...selected, value]
+                    setDraft(prev => ({ ...prev, symptoms: next, symptomsConfirmed: next ? true : null }))
+                  }}
                 >
                   {value}
                 </button>
@@ -193,8 +208,8 @@ export function CheckInDialog({
           {error && <p role="alert" className="text-xs text-[var(--destructive)]">{error}</p>}
         </div>
         <div className="dialog-actions">
-          <span>Saved securely to your account</span>
-          <button className="primary-button" type="submit" disabled={saving}>
+          <span>{changed.length ? 'Changes ready to save' : existing ? 'No changes yet' : 'Choose at least one answer'}</span>
+          <button className="primary-button" type="submit" disabled={saving || !changed.length}>
             {saving ? 'Saving…' : 'Confirm and save'}
           </button>
         </div>

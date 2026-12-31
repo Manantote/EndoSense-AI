@@ -27,8 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true
+    let receivedEvent = false
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return
+      receivedEvent = true
       setLastAuthEvent(event)
       setSession(nextSession)
       const nextUserId = nextSession?.user.id ?? null
@@ -38,10 +40,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return
+      if (!active || receivedEvent) return
       if (!error) {
         const nextSession = data.session
         setSession(nextSession)
+        clearUserScopedCache()
         previousUserId.current = nextSession?.user.id ?? null
       }
       setLoading(false)
@@ -55,12 +58,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const signOut = useCallback(async () => {
-    if (!supabase) return
-    const { error } = await supabase.auth.signOut()
-    if (error) throw error
+  const expireSession = useCallback((owner: string) => {
+    if (previousUserId.current !== owner) return
+    previousUserId.current = null
     clearUserScopedCache()
+    setSession(null)
   }, [])
 
-  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, lastAuthEvent, signOut }}>{children}</AuthContext.Provider>
+  const signOut = useCallback(async () => {
+    if (!supabase) return
+    const owner = previousUserId.current
+    if (!owner) return
+    const { error } = await supabase.auth.signOut()
+    if (error) throw error
+    expireSession(owner)
+  }, [expireSession])
+
+  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, lastAuthEvent, expireSession, signOut }}>{children}</AuthContext.Provider>
 }

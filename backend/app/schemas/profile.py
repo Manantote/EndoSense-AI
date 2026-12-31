@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.calendar_day import today
 from app.schemas.common import GoalPreference, OnboardingStep, normalize_goal
 
 
@@ -18,7 +19,7 @@ class ProfileUpdateRequest(BaseModel):
 
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     date_of_birth: date | None = None
-    age_years: int | None = Field(default=None, ge=10, le=120)
+    age_years: int | None = Field(default=None, strict=True, ge=10, le=120)
     height_cm: Decimal | None = Field(default=None, ge=Decimal("90"), le=Decimal("240"))
     weight_kg: Decimal | None = Field(default=None, ge=Decimal("25"), le=Decimal("250"))
     timezone: str | None = Field(default=None, min_length=1, max_length=80)
@@ -30,6 +31,8 @@ class ProfileUpdateRequest(BaseModel):
     def _trim_strings(cls, value: str | None) -> str | None:
         if value is None:
             return None
+        if not isinstance(value, str):
+            raise ValueError("Expected text.")
         trimmed = value.strip()
         return trimmed or None
 
@@ -38,7 +41,7 @@ class ProfileUpdateRequest(BaseModel):
     def _dob_bounds(cls, value: date | None) -> date | None:
         if value is None:
             return None
-        if value < date(1900, 1, 1) or value > date.today():
+        if value < date(1900, 1, 1) or value > today():
             raise ValueError("date_of_birth must be between 1900-01-01 and today.")
         return value
 

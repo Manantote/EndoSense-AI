@@ -6,6 +6,7 @@ export type AuthContextValue = {
   user: User | null
   loading: boolean
   lastAuthEvent: AuthChangeEvent | null
+  expireSession: (owner: string) => void
   signOut: () => Promise<void>
 }
 

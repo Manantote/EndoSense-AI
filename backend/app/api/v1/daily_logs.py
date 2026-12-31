@@ -7,6 +7,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.api.dependencies import get_current_user, get_user_db
+from app.core.calendar_day import today
 from app.core.errors import ApiError
 from app.core.security import AuthenticatedUser
 from app.schemas.daily_log import DailyLogResponse, DailyLogUpsertRequest
@@ -59,8 +60,24 @@ async def upsert_daily_log(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: SupabaseRestClient = Depends(get_user_db),
 ) -> DailyLogResponse:
-    _ = current_user
-    body = payload.model_dump(mode="json")
+    if not date(1900, 1, 1) <= log_date <= today():
+        raise ApiError(422, "invalid_date", "Choose a check-in date from 1900 through today.")
+    # PostgREST merges only the supplied columns. An explicit null clears a value.
+    body = payload.model_dump(mode="json", exclude_unset=True)
+    if "symptoms" in body and body["symptoms"] is None and "symptoms_confirmed" not in body:
+        body["symptoms_confirmed"] = None
+    if not body:
+        raise ApiError(422, "empty_log", "Choose at least one answer.")
+    if all(value is None for value in body.values()):
+        # Clearing the last answer is allowed, but must never create a blank day.
+        rows = await db.update(
+            "daily_logs",
+            filters={"user_id": f"eq.{current_user.user_id}", "log_date": f"eq.{log_date.isoformat()}"},
+            payload=body,
+        )
+        if not rows:
+            raise ApiError(422, "empty_log", "Choose at least one answer.")
+        return DailyLogResponse(**rows[0])
     body["log_date"] = log_date.isoformat()
 
     row = await db.insert(

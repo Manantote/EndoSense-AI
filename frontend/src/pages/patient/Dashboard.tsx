@@ -1,3 +1,6 @@
+import { ResearchSettings } from '@/components/dashboard/ResearchSettings'
+import { ProfileDialog } from '@/components/dashboard/ProfileDialog'
+import { SignOutButton } from '@/components/auth/SignOutButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
 import {
@@ -23,15 +26,12 @@ import { ReportDialog } from '@/components/dashboard/ReportDialog'
 import { Navigation } from '@/components/navigation/Navigation'
 import { GlassCard } from '@/components/ui/GlassCard'
 import {
-  apiClient,
+  type PatientApi,
   dailyLogDtoToEntry,
   GOAL_LABELS,
   localDateKey,
-  type CycleDto,
-  type ProfileDto,
-  type WearableDailyDto,
 } from '@/services/apiClient'
-import { chartPoints, observations, weeklySummary } from '@/services/healthAnalytics'
+import { chartPoints, cycleSummary, observations, weeklySummary } from '@/services/healthAnalytics'
 import { useAuth } from '@/providers/auth-context'
 import { useTheme } from '@/providers/theme-context'
 import type { Entry } from '@/types/health'
@@ -123,17 +123,69 @@ function TrendChart({ entries }: { entries: Entry[] }) {
   )
 }
 
-export function Dashboard() {
-  const { user, signOut } = useAuth()
-  const [profile, setProfile] = useState<ProfileDto | null>(null)
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [cycles, setCycles] = useState<CycleDto[]>([])
-  const [wearables, setWearables] = useState<WearableDailyDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+function useFeed<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    load().then(value => {
+      if (active) setData(value)
+    }).catch(() => {
+      if (active) setFailed(true)
+    })
+    return () => { active = false }
+  }, [load, attempt])
+  return { data, setData, failed, retry: () => {
+    setFailed(false)
+    setAttempt(n => n + 1)
+  } }
+}
 
+function FeedNotice({ label, feed }: {
+  label: string
+  feed: { failed: boolean; retry: () => void }
+}) {
+  return feed.failed ? (
+    <div role="alert">
+      <p>Could not load {label}.</p>
+      <button className="primary-button" type="button" onClick={feed.retry}>Retry {label}</button>
+    </div>
+  ) : <p role="status">Loading {label}...</p>
+}
+
+export function Dashboard({ apiClient }: { apiClient: PatientApi }) {
+  const { user } = useAuth()
+  const [date, setDate] = useState(() => localDateKey(new Date()))
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.querySelector('dialog[open]')) setDate(localDateKey(new Date()))
+    }
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  return <DailyDashboard key={`${user?.id}-${date}`} apiClient={apiClient} date={date} refreshDay={setDate} />
+}
+
+function DailyDashboard({ apiClient, date, refreshDay }: {
+  apiClient: PatientApi
+  date: string
+  refreshDay: (day: string) => void
+}) {
+  const { user } = useAuth()
   const [checkOpen, setCheckOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileSaved, setProfileSaved] = useState(false)
+  useEffect(() => {
+    if (!profileSaved) return
+    const timer = window.setTimeout(() => setProfileSaved(false), 3500)
+    return () => window.clearTimeout(timer)
+  }, [profileSaved])
   const [cycleDateInput, setCycleDateInput] = useState('')
   const [cycleSaving, setCycleSaving] = useState(false)
   const [cycleMessage, setCycleMessage] = useState<string | null>(null)
@@ -143,58 +195,36 @@ export function Dashboard() {
   const reduced = useReducedMotion()
 
   const today = new Date()
-  const todayStr = localDateKey(today)
+  const todayStr = date
   const hello = today.getHours() < 12 ? 'Good morning' : today.getHours() < 17 ? 'Good afternoon' : 'Good evening'
 
-  const [reloadTick, setReloadTick] = useState(0)
-  const loadAll = useCallback(() => {
-    setLoading(true)
-    setLoadError(null)
-    setReloadTick(t => t + 1)
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    const fromStr = localDateKey(subDays(new Date(), 30))
-    const toStr = localDateKey(new Date())
-    Promise.all([
-      apiClient.getProfile().catch(() => null),
-      apiClient.getDailyLogs({ from: fromStr, to: toStr, limit: 31 }),
-      apiClient.getCycles(12),
-      apiClient.getWearables({ from: localDateKey(subDays(new Date(), 1)), to: toStr, limit: 10 }),
-    ])
-      .then(([profileRes, logsRes, cyclesRes, wearablesRes]) => {
-        if (!active) return
-        setProfile(profileRes)
-        setEntries(logsRes.map(dailyLogDtoToEntry))
-        setCycles(cyclesRes)
-        setWearables(wearablesRes)
-        setLoadError(null)
-      })
-      .catch(err => {
-        if (!active) return
-        setLoadError(err instanceof Error ? err.message : 'Unable to load your health records.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [reloadTick])
-
-  const handleSignOut = () => {
-    setProfile(null)
-    setEntries([])
-    setCycles([])
-    setWearables([])
-    void signOut().catch(() => {})
+  const from = localDateKey(subDays(new Date(`${date}T12:00:00`), 30))
+  const yesterday = localDateKey(subDays(new Date(`${date}T12:00:00`), 1))
+  const account = useFeed(useCallback(async () => {
+    const result = await apiClient.getProfile()
+    if (result.user_id !== user?.id) throw new Error('Account changed')
+    return result
+  }, [apiClient, user?.id]))
+  const openProfile = () => {
+    setProfileSaved(false)
+    setProfileOpen(true)
   }
+  const logs = useFeed(useCallback(async () =>
+    (await apiClient.getDailyLogs({ from, to: todayStr, limit: 31 })).map(dailyLogDtoToEntry),
+  [apiClient, from, todayStr]))
+  const cycleFeed = useFeed(useCallback(() => apiClient.getCycles(12), [apiClient]))
+  const devices = useFeed(useCallback(() => apiClient.getWearables({
+    from: yesterday, to: todayStr, limit: 10,
+  }), [apiClient, yesterday, todayStr]))
+  const profile = account.data
+  const entries = logs.data ?? []
+  const cycles = cycleFeed.data ?? []
+  const wearables = devices.data ?? []
 
-  const save = async (entry: Entry) => {
-    const updated = await apiClient.upsertDailyLog(entry.date, entry)
+  const save = async (date: string, changes: Partial<Omit<Entry, 'date'>>) => {
+    const updated = await apiClient.upsertDailyLog(date, changes)
     const mapped = dailyLogDtoToEntry(updated)
-    setEntries(previous => [...previous.filter(item => item.date !== mapped.date), mapped])
+    logs.setData(previous => [...(previous ?? []).filter(item => item.date !== mapped.date), mapped])
     setSaved(true)
     window.setTimeout(() => setSaved(false), 3500)
   }
@@ -206,7 +236,7 @@ export function Dashboard() {
     setCycleMessage(null)
     try {
       const created = await apiClient.createCycle({ start_date: cycleDateInput })
-      setCycles(prev => [created, ...prev.filter(c => c.id !== created.id)].sort((a, b) => b.start_date.localeCompare(a.start_date)))
+      cycleFeed.setData(prev => [created, ...(prev ?? []).filter(c => c.id !== created.id)].sort((a, b) => b.start_date.localeCompare(a.start_date)))
       setCycleDateInput('')
       setCycleMessage('Cycle start saved.')
     } catch (err) {
@@ -218,6 +248,7 @@ export function Dashboard() {
 
   const closeCheckIn = () => {
     setCheckOpen(false)
+    refreshDay(localDateKey(new Date()))
     requestAnimationFrame(() => checkTriggerRef.current?.focus())
   }
 
@@ -232,26 +263,25 @@ export function Dashboard() {
   const week = weeklySummary(entries)
 
   const latestCycle = cycles[0] ?? null
-  const dayOfCycle = latestCycle
-    ? Math.max(1, Math.round((today.getTime() - new Date(`${latestCycle.start_date}T12:00:00`).getTime()) / 86400000) + 1)
-    : null
-  const bleedingDays = latestCycle
-    ? entries.filter(entry => entry.date >= latestCycle.start_date && entry.bleeding !== null && entry.bleeding !== 'None').length
-    : 0
+  const summary = latestCycle ? cycleSummary(latestCycle.start_date, entries, todayStr, from) : null
+  const dayOfCycle = summary?.day ?? null
+  const coverage = logs.data ? summary?.coverage : 'Bleeding data unavailable'
+  const cycleText = !cycleFeed.data ? 'Cycle records unavailable.'
+    : summary ? `Cycle day ${summary.day}. ${coverage}.`
+    : latestCycle ? 'Check the recorded start date.' : 'No cycle start date recorded yet.'
 
   const latestSleep = wearables.find(w => w.sleep_minutes !== null) ?? null
   const latestHr = wearables.find(w => w.resting_hr_bpm !== null) ?? null
 
-  const showAssessmentNote = profile?.goal_preference === 'assessment' || profile?.goal_preference === 'both'
 
   return (
     <div className="dashboard-shell">
       <div className="ambient" aria-hidden="true" />
       <a className="skip-link" href="#main">Skip to main content</a>
       <div className="dashboard-layout">
-        <Navigation onSignOut={handleSignOut} />
+        <Navigation onProfile={profile ? openProfile : undefined} />
         <main id="main" className="main-content">
-          <header className="dashboard-header">
+          <header className="dashboard-header" id="overview">
             <div>
               <div className="breadcrumb">
                 My health <ChevronRight size={13} /> <strong>Overview</strong>
@@ -267,33 +297,35 @@ export function Dashboard() {
             <div className="header-tools">
               <div className="date-chip"><CalendarDays size={16} />{format(today, 'EEEE, d MMMM')}</div>
               <ThemeControl />
-              <div className="avatar" aria-label={`Profile: ${displayName}`}>{avatarLetter}</div>
+              <SignOutButton placement="mobile" />
+              <button type="button" className="avatar" aria-label="Edit profile" title="Edit profile"
+                aria-haspopup="dialog" disabled={!profile} onClick={openProfile}>{avatarLetter}</button>
             </div>
           </header>
 
-          {loading ? (
-            <GlassCard>
-              <p role="status">Loading your saved records…</p>
-            </GlassCard>
-          ) : loadError ? (
-            <GlassCard>
-              <p role="alert">{loadError}</p>
-              <button className="primary-button" onClick={() => void loadAll()}>Retry</button>
-            </GlassCard>
-          ) : (
+          {!profile && <GlassCard><FeedNotice label="profile" feed={account} /></GlassCard>}
             <motion.div
               className="dashboard-grid"
               initial={reduced ? false : { opacity: 0, y: 9 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5 }}
             >
-              <section className="check-hero" aria-labelledby="check-hero-title">
+              {profile?.goal_preference === 'assessment' && <HistoricalAssessment />}
+              {!logs.data ? (
+                <GlassCard className="check-hero"><div className="hero-content">
+                  <FeedNotice label="daily logs" feed={logs} />
+                </div></GlassCard>
+              ) : <section className="check-hero" aria-labelledby="check-hero-title">
                 <div className="hero-lines" aria-hidden="true" />
                 <div className="hero-content">
                   <div className="hero-kicker"><span className="hero-sun">✳</span> TODAY’S CHECK-IN</div>
                   <h2 id="check-hero-title">How are you feeling<br />today?</h2>
                   <p>A minute to record your symptoms.</p>
-                  <button ref={checkTriggerRef} className="hero-button" onClick={() => setCheckOpen(true)}>
+                  <button ref={checkTriggerRef} className="hero-button" onClick={() => {
+                    const now = localDateKey(new Date())
+                    if (now !== todayStr) refreshDay(now)
+                    else setCheckOpen(true)
+                  }}>
                     {current ? 'Edit today’s entry' : 'Start check-in'}
                     <ArrowRight size={18} />
                   </button>
@@ -307,7 +339,7 @@ export function Dashboard() {
                   <path d="M113 163C79 150 54 129 31 89M116 196C147 181 166 158 183 128" />
                   <path d="M104 114C68 104 50 77 54 46C87 49 106 73 104 114ZM119 89C145 74 160 45 157 17C129 23 113 46 119 89ZM91 148C55 153 24 134 12 104C45 97 77 115 91 148ZM132 184C163 180 192 154 200 125C168 126 144 145 132 184Z" />
                 </svg>
-              </section>
+              </section>}
 
               <GlassCard className="cycle-card" id="cycle">
                 <div className="card-top">
@@ -317,25 +349,24 @@ export function Dashboard() {
                   </div>
                   <span className="small-icon"><CalendarDays size={17} /></span>
                 </div>
+                {!cycleFeed.data ? <FeedNotice label="cycle records" feed={cycleFeed} /> : <>
                 {dayOfCycle !== null && latestCycle ? (
                   <div className="cycle-middle">
                     <div
                       className="cycle-ring"
-                      style={{
-                        background: `conic-gradient(var(--rose) 0 ${(bleedingDays / 30) * 100}%, var(--jade) ${(bleedingDays / 30) * 100}% ${Math.min(100, (dayOfCycle / 30) * 100)}%, var(--soft-border) ${Math.min(100, (dayOfCycle / 30) * 100)}%)`,
-                      }}
+                      style={{ background: 'var(--jade)' }}
                       role="img"
                       aria-label={`Day ${dayOfCycle} since the recorded cycle start`}
                     >
                       <div className="cycle-inner"><span>DAY</span><strong>{dayOfCycle}</strong><span>since start</span></div>
                     </div>
                     <div className="cycle-side">
-                      <div><span className="cycle-dot rose" /> <strong>{bleedingDays} days</strong><small>recorded bleeding<br />since {latestCycle.start_date}</small></div>
-                      <div><span className="cycle-dot green" /> <strong>Day {dayOfCycle}</strong><small>elapsed cycle time</small></div>
+                      <div><span className="cycle-dot rose" /> <strong>{coverage}</strong></div>
+                      <div><span className="cycle-dot green" /> <small>Started {latestCycle.start_date}</small></div>
                     </div>
                   </div>
                 ) : (
-                  <p className="chart-intro">No cycle start date recorded yet.</p>
+                  <p className="chart-intro">{cycleText}</p>
                 )}
                 <form onSubmit={event => void handleRecordCycle(event)} className="flex flex-wrap items-center gap-2 mt-3">
                   <input
@@ -355,10 +386,12 @@ export function Dashboard() {
                   </button>
                 </form>
                 {cycleMessage && <p className="text-xs mt-1">{cycleMessage}</p>}
-                <div className="cycle-note"><Clock3 size={15} /><span>Next period estimate unavailable · more cycle history needed</span></div>
+                <div className="cycle-note"><Clock3 size={15} /><span>Based on recorded dates only</span></div>
+                </>}
               </GlassCard>
 
               <div className="metric-row" id="metrics">
+                {logs.data && (
                 <GlassCard className="metric-card">
                   <div className="metric-head"><span className="metric-icon rose-bg"><Heart size={19} /></span><span>Latest entry</span></div>
                   <p>Pelvic pain</p>
@@ -370,6 +403,10 @@ export function Dashboard() {
                   </div>
                 </GlassCard>
 
+                )}
+                {!devices.data ? (
+                  <GlassCard className="metric-card"><FeedNotice label="wearable data" feed={devices} /></GlassCard>
+                ) : <>
                 <GlassCard className="metric-card">
                   <div className="metric-head"><span className="metric-icon lavender-bg"><Bed size={19} /></span><span>{latestSleep ? latestSleep.provider : 'Wearable'}</span></div>
                   <p>Sleep</p>
@@ -383,7 +420,7 @@ export function Dashboard() {
                     )}
                   </div>
                   <div className="metric-foot">
-                    {latestSleep ? `Imported ${latestSleep.log_date}` : 'No wearable connected'}
+                    {latestSleep ? `Imported ${latestSleep.log_date}` : 'No recent measurement'}
                   </div>
                 </GlassCard>
 
@@ -400,11 +437,13 @@ export function Dashboard() {
                     )}
                   </div>
                   <div className="metric-foot">
-                    {latestHr ? `Imported ${latestHr.log_date}` : 'No wearable connected'}
+                    {latestHr ? `Imported ${latestHr.log_date}` : 'No recent measurement'}
                   </div>
                 </GlassCard>
+                </>}
               </div>
 
+              {logs.data && <>
               <TrendChart entries={entries} />
 
               <div className="right-stack">
@@ -449,31 +488,23 @@ export function Dashboard() {
                 </GlassCard>
               </div>
 
-              {showAssessmentNote && (
-                <GlassCard className="report-card">
-                  <div className="report-art"><Sparkles size={26} strokeWidth={1.5} /><span /></div>
-                  <div>
-                    <p className="eyebrow">SYMPTOM ASSESSMENT</p>
-                    <h2>Assessment pending ML validation</h2>
-                    <p>Descriptive tracking is active now. Research classification is intentionally disabled until dataset &amp; clinical validation are approved.</p>
-                  </div>
-                </GlassCard>
-              )}
+              </>}
+              {profile?.goal_preference === 'both' && <HistoricalAssessment />}
 
               <GlassCard className="report-card" id="reports">
                 <div className="report-art"><FileText size={28} strokeWidth={1.4} /><span /></div>
                 <div>
                   <p className="eyebrow">FOR YOUR NEXT CONVERSATION</p>
                   <h2>Your health summary</h2>
-                  <p>Take your saved history to your next appointment.</p>
+                  <p>Review check-ins, cycle dates and a printable summary.</p>
                 </div>
                 <button className="report-button" onClick={() => setReportOpen(true)}>
-                  Preview report <ArrowRight size={17} />
+                  View history &amp; report <ArrowRight size={17} />
                 </button>
               </GlassCard>
             </motion.div>
-          )}
 
+          <ResearchSettings api={apiClient} />
           <footer className="dashboard-footer">
             <span>EndoSense AI · Authenticated account</span>
             <span>For monitoring only. This is not a diagnosis or medical advice.</span>
@@ -481,8 +512,40 @@ export function Dashboard() {
         </main>
       </div>
       {saved && <div className="save-toast" role="status"><Check size={18} /> Today’s entry saved to your account</div>}
+      {profileOpen && profile && <ProfileDialog profile={profile} api={apiClient}
+        onClose={() => setProfileOpen(false)}
+        onSaved={updated => {
+          account.setData(updated)
+          setProfileOpen(false)
+          setProfileSaved(true)
+        }} />}
+      {profileSaved && <div className="save-toast" role="status"><Check size={18} />Profile saved</div>}
       {checkOpen && <CheckInDialog open={checkOpen} onClose={closeCheckIn} onSave={save} existing={current} />}
-      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} entries={entries} cycleDay={dayOfCycle} bleedingDays={bleedingDays} />
+      {reportOpen && <ReportDialog api={apiClient} cycleText={cycleText} onClose={() => setReportOpen(false)} />}
     </div>
+  )
+}
+
+function HistoricalAssessment() {
+  return (
+    <GlassCard className="report-card">
+      <div className="report-art" aria-hidden="true"><Sparkles size={26} /><span /></div>
+      <div>
+        <p className="eyebrow">SYMPTOM HISTORY</p>
+        <h2>Historical assessment</h2>
+        <p id="history-status">This optional questionnaire is not available yet.</p>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-semibold focus-visible:outline-2">How it works</summary>
+          <ol className="mt-2 list-decimal pl-5 space-y-1">
+            <li>When available, share your symptom history without waiting for daily check-ins.</li>
+            <li>Review your answers before submitting.</li>
+          </ol>
+          <p>You can use daily tracking independently. Opening this preview saves no answers.</p>
+        </details>
+      </div>
+      <button type="button" className="report-button disabled:opacity-70" aria-describedby="history-status" disabled>
+        Start questionnaire
+      </button>
+    </GlassCard>
   )
 }

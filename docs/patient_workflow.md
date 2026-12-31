@@ -1,6 +1,8 @@
 # Patient workflow
 
-**Status:** Proposed target flow, pending team approval. The screens should reuse current onboarding and dashboard components; this is documentation only.
+**Current behavior** - Setup resumes from saved checkpoints. Completed accounts go to the dashboard. Tracking works independently of research consent and assessment. The assessment goal places a disabled history questionnaire preview before tracking. The combined goal shows the preview after tracking. Tracking alone hides it.
+
+The diagram and future assessment steps below describe the target experience. Historical questions, scoring and inference remain pending.
 
 ```mermaid
 flowchart TD

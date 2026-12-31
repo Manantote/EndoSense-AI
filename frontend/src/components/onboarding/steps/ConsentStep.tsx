@@ -20,8 +20,7 @@ export function ConsentStep({ data, error, onChange, onBack, onNext }: ConsentSt
 
   return (
     <OnboardingLayout
-      stepIndex={1}
-      totalSteps={7}
+      step="consent"
       onBack={onBack}
       onNext={onNext}
       nextDisabled={!data.termsPrivacyAccepted}

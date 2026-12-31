@@ -1,10 +1,12 @@
 # System architecture
 
-**Status:** Proposed target architecture; decisions marked pending need team approval. No production backend or migrations are implemented in this checkout.
+## Current implementation
 
-## Current implementation and proposal
+Supabase Auth supplies identity. React calls FastAPI with a session token for owner-scoped profile, onboarding, consent, daily logs, cycle and wearable data. FastAPI passes patient identity through to Supabase PostgreSQL with row-level security. Draft health answers are stored on the server. Theme and introduction preferences remain local. Tests use fictional data.
 
-The repository currently contains a React, TypeScript and Vite prototype with the Botanical Glass patient dashboard, reusable Kokonut UI components, themes, charts, mock fictional health data, and a seven-step onboarding flow. The onboarding draft and completion marker currently use browser storage; this is prototype behavior and must be replaced before real health data is entered. The `feature/endosense-database` branch contains an initial Supabase migration, but it is not present on `main` and must not be assumed deployed.
+The dashboard generates descriptive summaries in memory from saved daily logs. Patients can review pages of daily logs and cycle starts. No report archive or clinician sharing service is implemented. See [API contract](api_contract.md) and [hosted verification](task7_verification.md) for deployment details.
+
+## Proposed target
 
 The proposed target uses Supabase Auth for signup, email verification, login and recovery, and hosted Supabase PostgreSQL for application storage. Hosted Supabase stores data in the cloud. React calls Supabase for appropriate user-scoped operations and calls FastAPI for analytics, report generation and any research inference. FastAPI validates the Supabase access token against Supabase identity (including signature, issuer, audience and expiry as configured), obtains the stable Auth UUID, and enforces patient-level authorization on every request. It must not issue a second password identity or accept a client-supplied patient ID as authority. PostgreSQL RLS remains a separate defense for direct client access; privileged service-role operations are server-only.
 

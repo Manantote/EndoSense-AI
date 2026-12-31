@@ -1,0 +1,148 @@
+{
+  "schema_version": "v1",
+  "kind": "basic_onboarding",
+  "valid": [
+    {"name": "draft_age_or_dob_valid_0", "draft": true, "answers": {"draft_age_or_dob": "10"}, "skipped": []},
+    {"name": "draft_age_or_dob_valid_1", "draft": true, "answers": {"draft_age_or_dob": "120"}, "skipped": []},
+    {"name": "draft_age_or_dob_valid_2", "draft": true, "answers": {"draft_age_or_dob": "2000-02-29"}, "skipped": []},
+    {"name": "draft_age_or_dob_valid_3", "draft": true, "answers": {"draft_age_or_dob": "1900-01-01"}, "skipped": []},
+    {"name": "draft_age_or_dob_valid_4", "draft": true, "answers": {"draft_age_or_dob": ""}, "skipped": []},
+    {"name": "draft_height_cm_valid_0", "draft": true, "answers": {"draft_height_cm": "90"}, "skipped": []},
+    {"name": "draft_height_cm_valid_1", "draft": true, "answers": {"draft_height_cm": "240"}, "skipped": []},
+    {"name": "draft_height_cm_valid_2", "draft": true, "answers": {"draft_height_cm": " 162.50 "}, "skipped": []},
+    {"name": "draft_height_cm_valid_3", "draft": true, "answers": {"draft_height_cm": ""}, "skipped": []},
+    {"name": "draft_weight_kg_valid_0", "draft": true, "answers": {"draft_weight_kg": "25"}, "skipped": []},
+    {"name": "draft_weight_kg_valid_1", "draft": true, "answers": {"draft_weight_kg": "250"}, "skipped": []},
+    {"name": "draft_weight_kg_valid_2", "draft": true, "answers": {"draft_weight_kg": "58.5"}, "skipped": []},
+    {"name": "draft_weight_kg_valid_3", "draft": true, "answers": {"draft_weight_kg": ""}, "skipped": []},
+    {"name": "draft_display_name_valid_0", "draft": true, "answers": {"draft_display_name": "Test"}, "skipped": []},
+    {"name": "draft_terms_privacy_accepted_valid_0", "draft": true, "answers": {"draft_terms_privacy_accepted": false}, "skipped": []},
+    {"name": "draft_research_consent_decision_valid_0", "draft": true, "answers": {"draft_research_consent_decision": "declined"}, "skipped": []},
+    {
+      "name": "all_optional_skipped_marker",
+      "answers": { "onboarding_skipped_all_optional": true },
+      "skipped": []
+    },
+    {
+      "name": "regular_with_cycle_length_and_details",
+      "answers": {
+        "menarche_age_years": 12,
+        "last_period_start_date": "2026-12-01",
+        "usual_period_duration_category": "5 days",
+        "cycle_regularity": "Yes",
+        "usual_cycle_length_days": 29,
+        "usual_flow": "moderate",
+        "has_diagnosed_condition": "Yes",
+        "diagnosed_conditions_detail": "PCOS",
+        "taking_medications": "Yes",
+        "medications_detail": "Vitamin D",
+        "family_history_reproductive": "Prefer not to say",
+        "reproductive_stage": "Regular menstruating"
+      },
+      "skipped": []
+    },
+    {
+      "name": "irregular_without_cycle_length_and_skips",
+      "answers": {
+        "cycle_regularity": "No",
+        "has_diagnosed_condition": "No",
+        "taking_medications": "No"
+      },
+      "skipped": ["usual_cycle_length_days", "usual_flow", "family_history_detail"]
+    }
+  ],
+  "invalid": [
+    {"name": "draft_age_or_dob_invalid_0", "draft": true, "answers": {"draft_age_or_dob": "9"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_1", "draft": true, "answers": {"draft_age_or_dob": "121"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_2", "draft": true, "answers": {"draft_age_or_dob": "2023-02-29"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_3", "draft": true, "answers": {"draft_age_or_dob": "1899-12-31"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_4", "draft": true, "answers": {"draft_age_or_dob": "2099-01-01"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_5", "draft": true, "answers": {"draft_age_or_dob": "2000-1-01"}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_6", "draft": true, "answers": {"draft_age_or_dob": 25}, "skipped": []},
+    {"name": "draft_age_or_dob_invalid_7", "draft": true, "answers": {"draft_age_or_dob": null}, "skipped": []},
+    {"name": "draft_height_cm_invalid_0", "draft": true, "answers": {"draft_height_cm": "89.99"}, "skipped": []},
+    {"name": "draft_height_cm_invalid_1", "draft": true, "answers": {"draft_height_cm": "240.01"}, "skipped": []},
+    {"name": "draft_height_cm_invalid_2", "draft": true, "answers": {"draft_height_cm": "1e2"}, "skipped": []},
+    {"name": "draft_height_cm_invalid_3", "draft": true, "answers": {"draft_height_cm": "NaN"}, "skipped": []},
+    {"name": "draft_height_cm_invalid_4", "draft": true, "answers": {"draft_height_cm": "180.555"}, "skipped": []},
+    {"name": "draft_height_cm_invalid_5", "draft": true, "answers": {"draft_height_cm": 165}, "skipped": []},
+    {"name": "draft_weight_kg_invalid_0", "draft": true, "answers": {"draft_weight_kg": "24.99"}, "skipped": []},
+    {"name": "draft_weight_kg_invalid_1", "draft": true, "answers": {"draft_weight_kg": "250.01"}, "skipped": []},
+    {"name": "draft_weight_kg_invalid_2", "draft": true, "answers": {"draft_weight_kg": "Infinity"}, "skipped": []},
+    {"name": "draft_weight_kg_invalid_3", "draft": true, "answers": {"draft_weight_kg": "-50"}, "skipped": []},
+    {"name": "draft_weight_kg_invalid_4", "draft": true, "answers": {"draft_weight_kg": false}, "skipped": []},
+    {"name": "draft_display_name_invalid_0", "draft": true, "answers": {"draft_display_name": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"}, "skipped": []},
+    {"name": "draft_terms_privacy_accepted_invalid_0", "draft": true, "answers": {"draft_terms_privacy_accepted": "true"}, "skipped": []},
+    {"name": "draft_research_consent_decision_invalid_0", "draft": true, "answers": {"draft_research_consent_decision": "yes"}, "skipped": []},
+    {
+      "name": "unknown_extra_key",
+      "answers": { "unknown_field": "x" },
+      "skipped": []
+    },
+    {
+      "name": "duplicate_skip_id",
+      "answers": { "cycle_regularity": "No" },
+      "skipped": ["usual_flow", "usual_flow"]
+    },
+    {
+      "name": "answer_and_skip_overlap",
+      "answers": { "usual_flow": "light" },
+      "skipped": ["usual_flow"]
+    },
+    {
+      "name": "marker_with_real_answer",
+      "answers": { "onboarding_skipped_all_optional": true, "usual_flow": "light" },
+      "skipped": []
+    },
+    {
+      "name": "marker_false",
+      "answers": { "onboarding_skipped_all_optional": false },
+      "skipped": []
+    },
+    {
+      "name": "menarche_string_instead_of_int",
+      "answers": { "menarche_age_years": "12" },
+      "skipped": []
+    },
+    {
+      "name": "menarche_boolean_instead_of_int",
+      "answers": { "menarche_age_years": true },
+      "skipped": []
+    },
+    {
+      "name": "menarche_out_of_range",
+      "answers": { "menarche_age_years": 6 },
+      "skipped": []
+    },
+    {
+      "name": "cycle_length_when_irregular",
+      "answers": { "cycle_regularity": "No", "usual_cycle_length_days": 28 },
+      "skipped": []
+    },
+    {
+      "name": "cycle_length_out_of_range",
+      "answers": { "cycle_regularity": "Yes", "usual_cycle_length_days": 14 },
+      "skipped": []
+    },
+    {
+      "name": "usual_flow_medium_rejected",
+      "answers": { "usual_flow": "medium" },
+      "skipped": []
+    },
+    {
+      "name": "condition_detail_without_yes",
+      "answers": { "has_diagnosed_condition": "No", "diagnosed_conditions_detail": "Endo" },
+      "skipped": []
+    },
+    {
+      "name": "medication_detail_blank",
+      "answers": { "taking_medications": "Yes", "medications_detail": "   " },
+      "skipped": []
+    },
+    {
+      "name": "future_last_period_date",
+      "answers": { "last_period_start_date": "2099-01-01" },
+      "skipped": []
+    }
+  ]
+}

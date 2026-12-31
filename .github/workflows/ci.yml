@@ -1,0 +1,108 @@
+name: EndoSense AI CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feature/**']
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend FastAPI & Parity Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - run: python -m pytest -v --tb=short
+
+  database:
+    name: PostgreSQL 17 Migrations, RLS & Concurrency
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_local_only_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: ci_local_only_password
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize isolated Supabase-like auth roles and schema
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create schema if not exists auth;
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create table auth.users (id uuid primary key, email text unique);
+          create or replace function auth.uid() returns uuid language sql stable as $$
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+          $$;
+          grant usage on schema auth to anon, authenticated, service_role;
+          grant execute on function auth.uid() to anon, authenticated, service_role;
+          SQL
+      - name: Apply versioned migrations from scratch
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261215000100_endosense.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221000100_endosense_v2.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000100_task7_patient_safeguards_and_calendar.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000200_single_onboarding_and_symptom_confirmation.sql
+      - name: Re-apply idempotent Task 7 migration (upgrade-path check)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000100_task7_patient_safeguards_and_calendar.sql
+      - name: Apply atomic draft guard after the legacy upgrade check
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231000100_atomic_draft_revision.sql
+      - name: Run SQL RLS, safeguards, calendar, single-onboarding & populated RLS suites
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/rls_regression.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/task7_safeguards.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/task7_calendar.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/single_onboarding_and_symptoms.sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise shared fixtures and concurrent transactions
+        run: |
+          python -m pip install 'psycopg[binary]==3.3.11'
+          python supabase/tests/revisions.py
+
+  frontend:
+    name: Frontend Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --maxWorkers=1
+      - run: npm run build

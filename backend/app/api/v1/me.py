@@ -26,12 +26,21 @@ async def get_me(
         },
     )
     profile = rows[0] if rows else None
+    # The checkpoint is authoritative. A separate profile write can arrive out of order.
+    status = profile["onboarding_status"] if profile else "not_started"
+    step = profile.get("onboarding_step") if profile else None
+    if status != "completed":
+        drafts = await db.select("onboarding_drafts", params={
+            "user_id": f"eq.{current_user.user_id}", "select": "current_step", "limit": "1",
+        })
+        if drafts:
+            status, step = "in_progress", drafts[0]["current_step"]
     return MeResponse(
         user_id=current_user.user_id,
         email=current_user.email,
         role=current_user.role,
-        onboarding_status=profile.get("onboarding_status", "not_started") if profile else "not_started",
-        onboarding_step=profile.get("onboarding_step") if profile else None,
+        onboarding_status=status,
+        onboarding_step=step,
         goal_preference=profile.get("goal_preference") if profile else None,
         profile_exists=profile is not None,
     )

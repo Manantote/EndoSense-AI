@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
+const steps = ['about', 'consent', 'basic', 'menstrual', 'health', 'goals', 'review'] as const
+
 interface OnboardingLayoutProps {
-  stepIndex: number
-  totalSteps?: number
+  step: typeof steps[number]
   onBack?: () => void
   onNext?: () => void
   nextLabel?: string
@@ -14,8 +15,7 @@ interface OnboardingLayoutProps {
 }
 
 export function OnboardingLayout({
-  stepIndex,
-  totalSteps = 5,
+  step,
   onBack,
   onNext,
   nextLabel = 'Next',
@@ -24,6 +24,8 @@ export function OnboardingLayout({
   headerBadge,
   children,
 }: OnboardingLayoutProps) {
+  const stepIndex = steps.indexOf(step) + 1
+  const totalSteps = steps.length
   return (
     <div className="min-h-screen relative overflow-hidden isolate flex items-center justify-center p-4 sm:p-6 md:p-10 bg-gradient-to-br from-[#f4f8f4] via-[#f9faf7] to-[#f1f6f2] dark:from-[#0b1815] dark:via-[#0f1f1b] dark:to-[#0b1815]">
       <div className="ambient" aria-hidden="true" />
@@ -50,7 +52,7 @@ export function OnboardingLayout({
           </button>
 
           {/* Progress Dots */}
-          <div className="flex items-center shrink-0" aria-label={`Step ${stepIndex} of ${totalSteps}`}>
+          <div className="flex items-center shrink-0" role="progressbar" aria-label="Onboarding" aria-valuemin={1} aria-valuemax={totalSteps} aria-valuenow={stepIndex} aria-valuetext={`Step ${stepIndex} of ${totalSteps}`}>
             {Array.from({ length: totalSteps }).map((_, idx) => {
               const current = idx + 1
               const isCompleted = current < stepIndex

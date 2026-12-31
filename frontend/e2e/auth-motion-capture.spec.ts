@@ -1,3 +1,4 @@
+import { mockPatientApi } from './patient-api'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
@@ -87,8 +88,9 @@ test('records the authentication motion review set', async ({ browser }) => {
     await fillCredentials(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('.auth-flip-inner')).toHaveAttribute('data-flipped', 'true', { timeout: 4000 })
+    await mockPatientApi(page, 'fictional-user-01')
     await page.getByRole('button', { name: 'Continue to secure setup' }).click()
-    await expect(page.getByText(/secure, server-backed onboarding is available/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Get Started/i })).toBeVisible()
   })
 
   await record(browser, 'G-failed-auth-recovery-light', async page => {

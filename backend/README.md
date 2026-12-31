@@ -9,6 +9,10 @@ Modular, privacy-focused FastAPI backend using **Supabase Auth** JWT verificatio
 - **Atomic & idempotent onboarding:** `POST /api/v1/patient/onboarding/complete` delegates to PostgreSQL `public.complete_onboarding(...)` with an advisory transaction lock and SHA-256 request hash check.
 - **No silent health defaults:** `pelvic_pain: null` stays `NULL` (skipped), `0` stays `0` (explicit no pain).
 
+## Patient data
+
+The [V2 questionnaire contract](../docs/questionnaire_data_contract.md) maps the supported basic onboarding v1 payload to storage. Keep [database safeguards](../docs/task7_verification.md) aligned with API validation. Patient routes exclude experimental screening results. Current research consent is checked independently from onboarding completion.
+
 ## Windows PowerShell Setup
 
 ```powershell
