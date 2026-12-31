@@ -36,7 +36,8 @@ begin
     'key-a-1', '1111111111111111', 'Pop A', null, 26::smallint, 162, 58,
     'Asia/Kolkata', 'tracking', 'v1', 'v1',
     '{"cycle_regularity":"Yes","usual_flow":"light","last_period_start_date":"2026-12-01"}'::jsonb,
-    array[]::text[], true, 'v1', 'granted', 'v1', '2026-12-01', 'light'
+    array[]::text[], true, 'v1', 'granted', 'v1', '2026-12-01', 'light',
+      (select updated_at from public.onboarding_drafts where user_id=auth.uid())
   );
   if (v_r1->>'replayed')::boolean is not false then
     raise exception 'FAIL: expected initial replayed=false';

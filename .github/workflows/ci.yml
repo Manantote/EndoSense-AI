@@ -72,12 +72,21 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000200_single_onboarding_and_symptom_confirmation.sql
       - name: Re-apply idempotent Task 7 migration (upgrade-path check)
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000100_task7_patient_safeguards_and_calendar.sql
+      - name: Apply atomic draft guard after the legacy upgrade check
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231000100_atomic_draft_revision.sql
       - name: Run SQL RLS, safeguards, calendar, single-onboarding & populated RLS suites
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/rls_regression.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/task7_safeguards.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/task7_calendar.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/single_onboarding_and_symptoms.sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise shared fixtures and concurrent transactions
+        run: |
+          python -m pip install 'psycopg[binary]==3.3.11'
+          python supabase/tests/revisions.py
 
   frontend:
     name: Frontend Typecheck, Lint, Tests & Build

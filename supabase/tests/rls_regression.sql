@@ -170,7 +170,8 @@ begin
       'onb-fail-1', 'abcdef0123456789abcdef', 'Fictional A', null, 26::smallint,
       162, 58, 'Asia/Kolkata', 'invalid_goal', 'v1', 'v1',
       '{"menarche_age_years":12}'::jsonb, '{}', true, 'v1', 'declined', 'v1',
-      date '2026-11-01', 'light'
+      date '2026-11-01', 'light',
+      (select updated_at from public.onboarding_drafts where user_id=auth.uid())
     );
     raise exception 'FAIL: invalid goal_preference succeeded';
   exception when sqlstate '22023' then null;
@@ -187,7 +188,8 @@ begin
     162, 58, 'Asia/Kolkata', 'both', 'v1', 'v1',
     '{"menarche_age_years":12,"cycle_regularity":"Yes"}'::jsonb,
     array['taking_medications'], true, 'v1', 'granted', 'v1',
-    date '2026-11-01', 'light'
+    date '2026-11-01', 'light',
+      (select updated_at from public.onboarding_drafts where user_id=auth.uid())
   );
   if (v_rpc_1->>'status') <> 'completed' or (v_rpc_1->>'replayed')::boolean <> false then
     raise exception 'FAIL: unexpected RPC response: %', v_rpc_1;

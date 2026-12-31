@@ -144,6 +144,8 @@ class FakeInMemorySupabase:
                 replayed["replayed"] = True
                 return replayed
 
+        draft = next((d for d in self.store["onboarding_drafts"] if d["user_id"] == self.user_id), None)
+        assert payload["p_expected_updated_at"] == (draft["updated_at"] if draft else None)
         q_id = str(uuid4())
         c_id = None
         await self.insert(

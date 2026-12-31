@@ -25,6 +25,8 @@ def map_postgrest_error(response: httpx.Response) -> ApiError:
         if isinstance(body, dict):
             pg_code = str(body.get("code", ""))
             # Keep error messages safe — never leak row payloads
+            if pg_code in ("40001", "PT409"):
+                return ApiError(409, "stale_draft", "Setup changed elsewhere. Reload before continuing.")
             if pg_code == "23505":
                 return ApiError(
                     409,

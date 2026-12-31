@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic_core import PydanticCustomError
 
 from app.schemas.answer_contract import validate_answers
 
@@ -23,10 +24,10 @@ def _load_fixtures() -> dict:
 
 @pytest.mark.parametrize("case", _load_fixtures()["valid"], ids=lambda c: c["name"])
 def test_shared_valid_onboarding_fixtures_pass(case: dict) -> None:
-    validate_answers(dict(case["answers"]), list(case["skipped"]))
+    validate_answers(dict(case["answers"]), list(case["skipped"]), draft=case.get("draft", False))
 
 
 @pytest.mark.parametrize("case", _load_fixtures()["invalid"], ids=lambda c: c["name"])
 def test_shared_invalid_onboarding_fixtures_fail(case: dict) -> None:
-    with pytest.raises(Exception):
-        validate_answers(dict(case["answers"]), list(case["skipped"]))
+    with pytest.raises(PydanticCustomError):
+        validate_answers(dict(case["answers"]), list(case["skipped"]), draft=case.get("draft", False))

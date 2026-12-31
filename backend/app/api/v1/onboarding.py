@@ -166,6 +166,9 @@ async def _complete_once(
         payload={
             "p_idempotency_key": operation_key,
             "p_request_hash": request_hash,
+            "p_expected_updated_at": (
+                payload.expected_updated_at.isoformat() if payload.expected_updated_at else None
+            ),
             "p_display_name": payload.display_name,
             "p_date_of_birth": payload.date_of_birth.isoformat() if payload.date_of_birth else None,
             "p_age_years": payload.age_years,

@@ -32,6 +32,10 @@ export function CheckInDialog({
   const selected = draft.symptoms ?? []
   const fields = ['pain', 'bleeding', 'symptoms', 'symptomsConfirmed', 'fatigue', 'impact', 'medication'] as const
   const changed = fields.filter(key => JSON.stringify(initial[key] ?? null) !== JSON.stringify(draft[key] ?? null))
+  // A confirmation change reinterprets even a byte-identical legacy [].
+  if (changed.includes('symptomsConfirmed') && !changed.includes('symptoms')) {
+    changed.push('symptoms')
+  }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

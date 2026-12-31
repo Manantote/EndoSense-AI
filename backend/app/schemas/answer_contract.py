@@ -1,4 +1,7 @@
 """Write-only rules for basic_onboarding v1. Legacy reads stay unmodified."""
+import re
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import NoReturn
 
 from pydantic_core import PydanticCustomError
@@ -69,19 +72,24 @@ def validate_answers(answers: dict, skipped: list[str], *, draft: bool = False) 
             invalid("Check the draft profile fields.")
         elif key == "draft_research_consent_decision" and value not in ("", "granted", "declined"):
             invalid("Check the optional research choice.")
-        elif key == "draft_display_name" and len(value.strip()) > 80:
+        elif key == "draft_display_name" and len(value.strip(" ")) > 80:
             invalid("Use a name of at most 80 characters.")
-        elif key == "draft_age_or_dob" and value.strip():
-            age = value.strip()
+        elif key == "draft_age_or_dob" and value.strip(" \t\r\n"):
+            age = value.strip(" \t\r\n")
             try:
-                if not (age.isdigit() and len(age) <= 3 and 10 <= int(age) <= 120):
-                    calendar_date(age)
+                if re.fullmatch(r"[0-9]{1,3}", age):
+                    if not 10 <= int(age) <= 120:
+                        raise ValueError
+                elif not (re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", age)
+                          and date(1900, 1, 1) <= date.fromisoformat(age) <= datetime.now(timezone.utc).date()):
+                    raise ValueError
             except ValueError:
                 invalid("Check age or date of birth.")
-        elif key in ("draft_height_cm", "draft_weight_kg") and value.strip():
+        elif key in ("draft_height_cm", "draft_weight_kg") and value.strip(" \t\r\n"):
             low, high = (90, 240) if key == "draft_height_cm" else (25, 250)
             try:
-                if not low <= float(value) <= high:
+                number = value.strip(" \t\r\n")
+                if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,2})?", number) or not low <= Decimal(number) <= high:
                     raise ValueError
             except ValueError:
                 invalid("Check height and weight.")
